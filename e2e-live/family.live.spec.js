@@ -13,10 +13,22 @@ async function signIn(page, person) {
   await page.goto('/login');
   await page.evaluate(() => localStorage.clear());
   await page.goto('/login');
+  await submitSignIn(page, person);
+}
+
+async function submitSignIn(page, person) {
   await page.fill('input[type="email"]', person.email);
   await page.fill('input[type="password"]', person.password);
   await page.click('button[type="submit"]');
   await page.waitForURL(/dashboard/);
+}
+
+async function signOut(page) {
+  await page.goto('/more');
+  await page.getByRole('button', { name: 'Sign Out' }).click();
+  await expect(page).toHaveURL(/login/);
+  await page.goto('/chores');
+  await expect(page).toHaveURL(/login/);
 }
 
 // Creates an invite on the Family page (signed in as an adult) and returns its code.
@@ -42,7 +54,7 @@ test('a wrong password is refused', async ({ page }) => {
   await expect(page).toHaveURL(/login/);
 });
 
-test('parent creates the family, a chore and a reward', async ({ page }) => {
+test('parent creates the family, a reward and a child invite', async ({ page }) => {
   await signIn(page, PARENT);
   await page.goto('/chores');
 
@@ -50,11 +62,6 @@ test('parent creates the family, a chore and a reward', async ({ page }) => {
   await page.getByPlaceholder('Your display name').fill(PARENT.name);
   await page.getByRole('button', { name: 'Create Family' }).click();
   await expect(page.getByText('Family created')).toBeVisible();
-
-  await page.getByPlaceholder('New chore').fill('Feed the dog');
-  await page.getByLabel('Chore points').fill('5');
-  await page.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Feed the dog' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Rewards Store' }).click();
   await page.getByPlaceholder('New reward').fill('Movie night');
@@ -106,7 +113,19 @@ test('a newcomer signs up from an email-locked invite and joins as an adult', as
   await expect(page.getByRole('list', { name: 'Invites' }).getByText('accepted').first()).toBeVisible();
 });
 
-test('child sees the chores, completes one, and cannot add chores', async ({ page }) => {
+test('parent assigns a chore to the child', async ({ page }) => {
+  await signIn(page, PARENT);
+  await page.goto('/chores');
+  await page.getByPlaceholder('New chore').fill('Feed the dog');
+  await page.getByLabel('Chore points').fill('5');
+  await page.getByLabel('Assign to').selectOption({ label: CHILD.name });
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Feed the dog' })).toBeVisible();
+  await expect(page.getByText(`Assigned to ${CHILD.name}`)).toBeVisible();
+  await signOut(page);
+});
+
+test('child completes the assigned chore, cannot add chores, and sees it after signing in again', async ({ page }) => {
   await signIn(page, CHILD);
   await page.goto('/chores');
 
@@ -115,6 +134,18 @@ test('child sees the chores, completes one, and cannot add chores', async ({ pag
 
   await page.getByRole('button', { name: 'Done' }).click();
   await expect(page.getByText('Chore completed')).toBeVisible();
+  await expect(page.getByText('1/1 Done')).toBeVisible();
+  await signOut(page);
+  await submitSignIn(page, CHILD);
+  await page.goto('/chores');
+  await expect(page.getByText('1/1 Done')).toBeVisible();
+});
+
+test('parent sees the child’s completed chore after signing in again', async ({ page }) => {
+  await signIn(page, PARENT);
+  await page.goto('/chores');
+  await expect(page.getByRole('heading', { name: 'Feed the dog' })).toBeVisible();
+  await expect(page.getByText(`Assigned to ${CHILD.name}`)).toBeVisible();
   await expect(page.getByText('1/1 Done')).toBeVisible();
 });
 

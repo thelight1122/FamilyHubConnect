@@ -12,8 +12,8 @@ export default function MorePage() {
   const { logout } = useAuth();
   const [toast, showToast] = useToast();
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    await logout();
     navigate(paths.login);
   };
 
