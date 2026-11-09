@@ -142,7 +142,7 @@ export default function useFamilyCore() {
   );
 
   const addChore = useCallback(
-    async ({ title, points }: { title: string; points: string | number }): Promise<LiveResult> => {
+    async ({ title, points, assignedTo }: { title: string; points: string | number; assignedTo?: string }): Promise<LiveResult> => {
       if (!db) return NOT_LIVE;
       if (!state.family?.id) return failed('Create a family before adding chores.');
 
@@ -150,6 +150,7 @@ export default function useFamilyCore() {
         family_id: state.family.id,
         title: title.trim(),
         points: Number(points) || 0,
+        assigned_to: assignedTo || null,
       });
 
       if (insertError) return fromError(insertError);

@@ -8,6 +8,7 @@ export default function ChoresPage() {
   const { currentUser, supabaseAuthEnabled } = useAuth();
   const {
     family,
+    members,
     chores,
     rewards,
     isLoading,
@@ -23,7 +24,7 @@ export default function ChoresPage() {
   const [activeTab, setActiveTab] = useState('tasks');
   const [toast, showToast] = useToast();
   const [familyForm, setFamilyForm] = useState({ name: '', displayName: currentUser?.name ?? '' });
-  const [choreForm, setChoreForm] = useState({ title: '', points: '0' });
+  const [choreForm, setChoreForm] = useState({ title: '', points: '0', assignedTo: '' });
   const [rewardForm, setRewardForm] = useState({ title: '', points: '1' });
 
   const completedCount = chores.filter((task) => task.completed_at).length;
@@ -42,7 +43,7 @@ export default function ChoresPage() {
     event.preventDefault();
     const result = await addChore(choreForm);
     if (result.ok) {
-      setChoreForm({ title: '', points: '0' });
+      setChoreForm({ title: '', points: '0', assignedTo: '' });
     }
     showToast(result.ok ? 'Chore added' : result.message);
   };
@@ -198,6 +199,19 @@ export default function ChoresPage() {
                     aria-label="Chore points"
                   />
                   <button className="rounded-xl bg-primary px-4 py-2 text-sm font-black text-white" type="submit">Add</button>
+                  <label className="col-span-full flex flex-wrap items-center gap-2 text-sm font-semibold">
+                    Assign to
+                    <select
+                      className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-900"
+                      value={choreForm.assignedTo}
+                      onChange={(event) => setChoreForm((prev) => ({ ...prev, assignedTo: event.target.value }))}
+                    >
+                      <option value="">Anyone in the family</option>
+                      {members.map((member) => (
+                        <option key={member.user_id} value={member.user_id}>{member.display_name}</option>
+                      ))}
+                    </select>
+                  </label>
                 </form>
               )}
 
@@ -210,6 +224,8 @@ export default function ChoresPage() {
                   </div>
                 ) : chores.map((task, idx) => {
                   const isDone = Boolean(task.completed_at);
+                  const assigneeName = members.find((member) => member.user_id === task.assigned_to)?.display_name;
+                  const canToggle = isAdult || !task.assigned_to || task.assigned_to === currentUser?.id;
                   const icons = ["bed", "recycling", "auto_stories", "pet_supplies"];
                   const colors = ["blue", "green", "purple", "orange"];
                   const taskIcon = icons[idx % icons.length];
@@ -224,8 +240,9 @@ export default function ChoresPage() {
                         <div className="flex-1">
                           <h3 className="font-bold text-slate-400 line-through">{task.title}</h3>
                           <p className="text-sm text-slate-400">Completed!</p>
+                          {assigneeName && <p className="text-sm">Assigned to {assigneeName}</p>}
                         </div>
-                        <button onClick={() => handleToggleChore(task)} className="text-primary bg-primary/10 rounded-full p-1">
+                        <button disabled={!canToggle} aria-label="Reopen chore" onClick={() => handleToggleChore(task)} className="text-primary bg-primary/10 rounded-full p-1 disabled:opacity-50">
                           <span className="material-symbols-outlined text-3xl filled-icon">check_circle</span>
                         </button>
                       </div>
@@ -234,7 +251,7 @@ export default function ChoresPage() {
 
                   return (
                     <div key={task.id} className="bg-white dark:bg-slate-800 p-4 rounded-2xl flex items-center gap-4 border border-slate-200 dark:border-slate-700 shadow-sm transition-all hover:shadow-md">
-                      <button onClick={() => handleToggleChore(task)} className={`size-12 rounded-xl bg-${colorTheme}-100 dark:bg-${colorTheme}-900/30 flex items-center justify-center text-${colorTheme}-600 active:scale-95 transition-transform`}>
+                      <button disabled={!canToggle} aria-label="Complete chore" onClick={() => handleToggleChore(task)} className={`size-12 rounded-xl bg-${colorTheme}-100 dark:bg-${colorTheme}-900/30 flex items-center justify-center text-${colorTheme}-600 active:scale-95 transition-transform disabled:opacity-50`}>
                         <span className="material-symbols-outlined text-3xl">{taskIcon}</span>
                       </button>
                       <div className="flex-1">
@@ -243,9 +260,10 @@ export default function ChoresPage() {
                           <span className="material-symbols-outlined text-[14px] text-amber-500 filled-icon">star</span>
                           Earn {task.points} pts
                         </p>
+                        {assigneeName && <p className="text-sm">Assigned to {assigneeName}</p>}
                       </div>
                       
-                      <button onClick={() => handleToggleChore(task)} className="bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300 px-4 py-2 rounded-full text-sm font-bold hover:bg-slate-200 transition-colors">
+                      <button disabled={!canToggle} onClick={() => handleToggleChore(task)} className="bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300 px-4 py-2 rounded-full text-sm font-bold hover:bg-slate-200 transition-colors disabled:opacity-50">
                         Done
                       </button>
                     </div>
