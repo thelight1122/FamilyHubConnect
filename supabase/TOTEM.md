@@ -14,3 +14,9 @@ Record conventions, ownership, risks, and useful reference information for this 
 
 ## Append Log
 
+
+## 2026-12-06 — PR #11 / #12 (Claude Code, Verus)
+- `migrations/20261206000100_managed_child_profiles.sql` adds `family_members.managed` and `family_invites.age_confirmed_13_plus`, recreates `create_family_invite(target_family_id, invite_role, invite_name, invite_email, child_is_13_plus boolean default false)` and adds `add_child_profile(target_family_id, child_name) returns uuid`.
+- A child invite now requires `child_is_13_plus = true`; children under 13 are managed profiles: an `auth.users` row with no email, password or identity, so they cannot sign in.
+- The migration revokes pending unconfirmed child invites before adding a `NOT VALID` check constraint; existing child accounts were not age-checked.
+- Known gap: removing a managed child leaves its `auth.users` row behind.
