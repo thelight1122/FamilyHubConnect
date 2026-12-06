@@ -29,7 +29,11 @@ export default function FamilyMembersPage() {
     const url = inviteLink(code);
     try {
       if (navigator.share) {
-        await navigator.share({ title: `Join ${family?.name ?? 'our family'}`, text: `${name}, here's your invite to Family Hub.`, url });
+        await navigator.share({
+          title: `Join ${family?.name ?? 'our family'}`,
+          text: `${name}, here's your invite to Family Hub Connect:\n${url}`,
+          url,
+        });
         return;
       }
       await navigator.clipboard.writeText(url);

@@ -9,10 +9,10 @@ import { inviteLink } from '../../hooks/useInvites';
 
 export default function InviteFamilyPage() {
   const navigate = useNavigate();
-  const { supabaseAuthEnabled } = useAuth();
+  const { liveAuthEnabled } = useAuth();
   const draft = readDraft();
   // With a live project the last step creates the real family; the prototype keeps its preview.
-  if (supabaseAuthEnabled) return <LiveFinish draft={draft} />;
+  if (liveAuthEnabled) return <LiveFinish draft={draft} />;
   return <PrototypeInvite draft={draft} navigate={navigate} />;
 }
 
@@ -172,7 +172,7 @@ function LiveFinish({ draft }) {
   const share = async (invite) => {
     const url = inviteLink(invite.code);
     try {
-      if (navigator.share) await navigator.share({ title: 'Join our family on Family Hub', text: `${invite.name}, here's your invite.`, url });
+      if (navigator.share) await navigator.share({ title: 'Join our family on Family Hub Connect', text: `${invite.name}, here's your invite to Family Hub Connect:\n${url}`, url });
       else {
         await navigator.clipboard.writeText(url);
         setCopied(invite.code);

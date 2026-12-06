@@ -1,0 +1,1 @@
+const t="fhc:onboarding-family-draft";function e(){try{return JSON.parse(localStorage.getItem(t)??"null")}catch{return null}}function c(a){const r={...e()??{},...a};try{localStorage.setItem(t,JSON.stringify(r))}catch{}return r}function n(){try{localStorage.removeItem(t)}catch{}}export{n as c,e as r,c as s};

@@ -1,0 +1,1 @@
+const s=a=>({ok:!1,message:a}),e=a=>a?{ok:!1,message:a.message}:{ok:!0},o={ok:!1,message:"Live family data requires Supabase sign-in."},i="Your family is still loading, or you are not in a family yet. Try again in a moment.";export{i as F,o as N,e as a,s as f};

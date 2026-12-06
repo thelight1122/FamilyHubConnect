@@ -1,29 +1,115 @@
 import { Suspense } from 'react';
-import { useLocation, Outlet } from 'react-router-dom';
+import { useLocation, useNavigate, Outlet } from 'react-router-dom';
+import Avatar3D from '../../components/Avatar3D';
 import BottomNav from '../../components/BottomNav';
+import Icon3D from '../../components/Icon3D';
 import PageLoading from '../../components/PageLoading';
-import { adultNavTabs, childNavTabs } from '../../config/routes';
+import { adultNavTabs, childNavTabs, paths } from '../../config/routes';
 import useAuth from '../../context/useAuth';
 
 export default function MainLayout() {
   const { pathname } = useLocation();
-  const { role } = useAuth();
-  
+  const navigate = useNavigate();
+  const { role, currentUser, logout } = useAuth();
+
   const currentTabs = role === 'adult' ? adultNavTabs : childNavTabs;
 
+  const handleLogout = async () => {
+    await logout();
+    navigate(paths.login);
+  };
+
   return (
-    <div className="relative flex flex-col min-h-dvh w-full max-w-md mx-auto bg-surface-0 shadow-lifted overflow-hidden transition-colors">
+    <div className="min-h-dvh w-full bg-[#fffbf5] text-slate-800 flex flex-col md:flex-row font-display">
+      {/* Desktop Sidebar */}
+      <aside className="hidden md:flex md:flex-col md:w-64 md:shrink-0 bg-white border-r-2 border-amber-100/80 p-5 justify-between sticky top-0 h-dvh">
+        <div>
+          <button
+            type="button"
+            onClick={() => navigate(role === 'adult' ? paths.adultDashboard : paths.childDashboard)}
+            className="flex items-center gap-3 mb-8 text-left w-full group"
+          >
+            <Icon3D name="home" sizeClass="size-11" />
+            <div>
+              <p className="text-lg font-black tracking-tight text-slate-900 leading-none">Family Hub</p>
+              <p className="text-[11px] font-bold text-amber-600 uppercase tracking-wider mt-1">Connect</p>
+            </div>
+          </button>
+
+          <nav className="space-y-2.5" aria-label="Main navigation">
+            {currentTabs.map((tab) => {
+              const active = pathname === tab.match || (tab.match === paths.more && pathname.startsWith('/more/') && pathname !== paths.moreMap);
+              return (
+                <button
+                  key={tab.path}
+                  type="button"
+                  onClick={() => navigate(tab.path)}
+                  className={`group w-full flex items-center gap-3.5 px-3.5 py-2.5 rounded-2xl font-bold text-sm transition-all ${
+                    active
+                      ? `${tab.soft ?? 'bg-blue-50'} ${tab.text ?? 'text-primary'} shadow-sm scale-[1.02]`
+                      : 'text-slate-600 hover:bg-amber-50/70 hover:text-slate-900'
+                  }`}
+                >
+                  <Icon3D
+                    name={tab.icon3d ?? 'more'}
+                    fallbackIcon={tab.icon}
+                    sizeClass="size-10"
+                    className={active ? '' : 'opacity-85 group-hover:opacity-100'}
+                  />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* User Footer Pill */}
+        <div className="pt-4 border-t border-amber-100 space-y-2">
+          <button
+            type="button"
+            onClick={() => navigate(paths.moreAvatar)}
+            className="w-full flex items-center gap-3 px-2 py-1.5 rounded-2xl hover:bg-amber-50/70 text-left transition-colors"
+            title="Customize your 3D avatar"
+          >
+            <Avatar3D
+              avatarUrl={currentUser?.avatar}
+              seed={currentUser?.id || currentUser?.name || 'me'}
+              name={currentUser?.name || 'Family Member'}
+              sizeClass="size-10"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold text-slate-800 truncate">{currentUser?.name || 'Family Member'}</p>
+              <p className="text-[11px] font-bold text-violet-600">Edit Avatar</p>
+            </div>
+          </button>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="w-full flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 transition-colors"
+          >
+            <span className="material-symbols-outlined text-base">logout</span>
+            Sign Out
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content Area */}
       <main
         key={pathname}
-        className="flex-1 overflow-y-auto pb-32 scrollbar-hide"
-        style={{ animation: 'page-fade-in 0.3s cubic-bezier(0.16, 1, 0.3, 1)' }}
+        className="flex-1 min-w-0 pb-28 md:pb-10"
+        style={{ animation: 'page-fade-in 0.25s cubic-bezier(0.16, 1, 0.3, 1)' }}
       >
-        {/* Keeps the bottom nav in place while a page's code loads. */}
-        <Suspense fallback={<PageLoading />}>
-          <Outlet />
-        </Suspense>
+        <div className="w-full max-w-4xl mx-auto">
+          <Suspense fallback={<PageLoading />}>
+            <Outlet />
+          </Suspense>
+        </div>
       </main>
-      <BottomNav tabs={currentTabs} />
+
+      {/* Mobile Bottom Tab Bar */}
+      <div className="md:hidden">
+        <BottomNav tabs={currentTabs} />
+      </div>
     </div>
   );
 }

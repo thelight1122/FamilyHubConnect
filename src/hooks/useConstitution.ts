@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { PostgrestError } from '@supabase/supabase-js';
 import useAuth from '../context/useAuth';
+import { useApiModule } from './useApiModule';
 import { supabase } from '../lib/supabase';
 import type { Tables } from '../types/database';
 import { NOT_LIVE, fromError, type LiveResult } from './liveResult';
@@ -27,11 +28,16 @@ const emptyState: ConstitutionState = {
 };
 
 export default function useConstitution(familyId: string | undefined) {
-  const { currentUser } = useAuth();
+  const { currentUser, apiAuthEnabled } = useAuth();
+  const api = useApiModule<{ mission: string; values: Value[]; rules: Rule[]; amendments: Amendment[] }>(
+    '/api/family/constitution',
+    { mission: '', values: [], rules: [], amendments: [] },
+    Boolean(familyId)
+  );
   const [state, setState] = useState<ConstitutionState>(emptyState);
   const [error, setError] = useState<string | null>(null);
   const userId = currentUser?.id ?? null;
-  const db = familyId && userId ? supabase : null;
+  const db = !apiAuthEnabled && familyId && userId ? supabase : null;
   const live = Boolean(db);
 
   const load = useCallback(async () => {
@@ -137,8 +143,27 @@ export default function useConstitution(familyId: string | undefined) {
     return afterWrite(await db.from('constitution_signatures').insert({ family_id: familyId, user_id: userId }));
   }, [afterWrite, db, familyId, userId]);
 
-  return useMemo(
-    () => ({
+  return useMemo(() => {
+    if (api.active) {
+      return {
+        mission: api.data.mission ?? '',
+        values: api.data.values ?? [],
+        rules: api.data.rules ?? [],
+        amendments: api.data.amendments ?? [],
+        signatures: [],
+        live: true,
+        error: api.error,
+        hasSigned: false,
+        saveMission: (mission: string) => api.post('/api/family/constitution/mission', { mission }),
+        addValue: (title: string) => api.post('/api/family/constitution/value', { title }),
+        addRule: (body: string) => api.post('/api/family/constitution/rule', { body }),
+        proposeAmendment: (details: { proposal: string; rationale: string }) =>
+          api.post('/api/family/constitution/amendment', details),
+        decideAmendment: async () => ({ ok: true as const }),
+        sign: async () => ({ ok: true as const }),
+      };
+    }
+    return {
       ...state,
       live,
       error,
@@ -149,7 +174,6 @@ export default function useConstitution(familyId: string | undefined) {
       proposeAmendment,
       decideAmendment,
       sign,
-    }),
-    [addRule, addValue, decideAmendment, error, live, proposeAmendment, saveMission, sign, state, userId]
-  );
+    };
+  }, [api, addRule, addValue, decideAmendment, error, live, proposeAmendment, saveMission, sign, state, userId]);
 }

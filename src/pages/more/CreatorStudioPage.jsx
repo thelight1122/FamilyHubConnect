@@ -1,10 +1,11 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import BackHeader from '../../components/BackHeader';
 import Toast from '../../components/Toast';
+import FamilyMedia from '../../components/FamilyMedia';
 import useToast from '../../hooks/useToast';
 import useFamilyCore from '../../hooks/useFamilyCore';
 import useCreatorStudio from '../../hooks/useCreatorStudio';
-import useSignedUrls from '../../hooks/useSignedUrls';
+import { useMediaLinks } from '../../hooks/useSignedUrls';
 import useAuth from '../../context/useAuth';
 import { FAMILY_NOT_READY } from '../../hooks/liveResult';
 
@@ -39,22 +40,31 @@ export default function CreatorStudioPage() {
   const studio = useCreatorStudio(family?.id);
   // Prototype mode (no live project) keeps creations on this screen only.
   const prototype = !useAuth().supabaseAuthEnabled;
-  const mediaUrls = useSignedUrls(studio.posts.map((p) => p.media_path));
+  const mediaPath = (post) => family?.id && post.media_path?.startsWith(`${family.id}/`) ? post.media_path : null;
+  const media = useMediaLinks(studio.posts.map(mediaPath), `${family?.id}/${studio.userId}`);
 
   // Prototype mode keeps creations on this screen only.
   const [localCreations, setLocalCreations] = useState([]);
   const [activeCreator, setActiveCreator] = useState(null); // 'photo', 'voice', 'poll'
   const [publishing, setPublishing] = useState(false);
+  const [publishError, setPublishError] = useState('');
 
   const [photoCaption, setPhotoCaption] = useState('');
   const [photoFile, setPhotoFile] = useState(null);
   const photoPreview = useMemo(() => (photoFile ? URL.createObjectURL(photoFile) : null), [photoFile]);
   useEffect(() => () => photoPreview && URL.revokeObjectURL(photoPreview), [photoPreview]);
 
-  const [recordingState, setRecordingState] = useState('idle'); // idle, recording, done
+  const [recordingState, setRecordingState] = useState('idle');
   const [recordingTime, setRecordingTime] = useState(0);
   const [recording, setRecording] = useState(null); // { blob, url }
   const recorderRef = useRef(null);
+  const recordingRequest = useRef(0);
+  const recordingUrl = recording?.url;
+  useEffect(() => () => { if (recordingUrl) URL.revokeObjectURL(recordingUrl); }, [recordingUrl]);
+  useEffect(() => () => {
+    recordingRequest.current += 1;
+    recorderRef.current?.stream.getTracks().forEach((track) => track.stop());
+  }, []);
 
   const [pollQuestion, setPollQuestion] = useState('');
   const [pollOptions, setPollOptions] = useState(['', '']);
@@ -66,9 +76,9 @@ export default function CreatorStudioPage() {
   }, [recordingState]);
 
   const resetRecording = () => {
+    recordingRequest.current += 1;
     recorderRef.current?.stream?.getTracks().forEach((track) => track.stop());
     recorderRef.current = null;
-    if (recording?.url) URL.revokeObjectURL(recording.url);
     setRecording(null);
     setRecordingState('idle');
     setRecordingTime(0);
@@ -77,6 +87,7 @@ export default function CreatorStudioPage() {
   const handleSelectCreator = (typeId) => {
     setShowCreateMenu(false);
     setActiveCreator(typeId);
+    setPublishError('');
     setPhotoCaption('');
     setPhotoFile(null);
     resetRecording();
@@ -85,36 +96,61 @@ export default function CreatorStudioPage() {
   };
 
   const startRecording = async () => {
+    setPublishError('');
     if (prototype) {
       setRecordingState('recording');
       return;
     }
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-      showToast('This browser cannot record audio.');
+      setPublishError('This browser cannot record audio. Try a browser that supports microphone recording.');
       return;
     }
+    const request = ++recordingRequest.current;
+    setRecordingState('requesting');
+    let stream;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (request !== recordingRequest.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
       const recorder = new MediaRecorder(stream);
       const chunks = [];
       recorder.ondataavailable = (event) => event.data.size && chunks.push(event.data);
       recorder.onstop = () => {
         stream.getTracks().forEach((track) => track.stop());
+        if (request !== recordingRequest.current) return;
         const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+        if (!blob.size) {
+          setRecordingState('idle');
+          setPublishError('No audio was captured. Check your microphone and record again.');
+          return;
+        }
         setRecording({ blob, url: URL.createObjectURL(blob) });
+        setRecordingState('done');
+      };
+      recorder.onerror = () => {
+        if (request !== recordingRequest.current) return;
+        resetRecording();
+        setPublishError('Recording stopped unexpectedly. Check your microphone and try again.');
       };
       recorder.start();
       recorderRef.current = recorder;
       setRecordingTime(0);
       setRecordingState('recording');
-    } catch {
-      showToast('Microphone access was not allowed.');
+    } catch (error) {
+      stream?.getTracks().forEach((track) => track.stop());
+      if (request !== recordingRequest.current) return;
+      setRecordingState('idle');
+      setPublishError(error?.name === 'NotAllowedError'
+        ? 'Microphone access was denied. Allow microphone access in your browser settings, then try again.'
+        : 'Could not start the microphone. Check that a microphone is connected and try again.');
     }
   };
 
   const stopRecording = () => {
+    setRecordingState(prototype ? 'done' : 'finishing');
     recorderRef.current?.stop();
-    setRecordingState('done');
   };
 
   const publishLocally = (type) => {
@@ -127,6 +163,7 @@ export default function CreatorStudioPage() {
   };
 
   const handleCreateContent = async (type) => {
+    if (publishing) return;
     if (prototype) {
       publishLocally(type);
       return;
@@ -137,23 +174,28 @@ export default function CreatorStudioPage() {
     }
 
     setPublishing(true);
-    let outcome;
-    if (type === 'photo') {
-      outcome = photoFile ? await studio.publishMedia('photo', photoFile, photoCaption, null) : { ok: false, message: 'Choose a photo first.' };
-    } else if (type === 'voice') {
-      outcome = recording ? await studio.publishMedia('voice', recording.blob, '', recordingTime) : { ok: false, message: 'Record something first.' };
-    } else {
-      outcome = await studio.publishPoll(pollQuestion, pollOptions);
+    setPublishError('');
+    try {
+      let outcome;
+      if (type === 'photo') {
+        outcome = photoFile ? await studio.publishMedia('photo', photoFile, photoCaption, null) : { ok: false, message: 'Choose a photo first.' };
+      } else if (type === 'voice') {
+        outcome = recording ? await studio.publishMedia('voice', recording.blob, '', recordingTime) : { ok: false, message: 'Record something first.' };
+      } else {
+        outcome = await studio.publishPoll(pollQuestion, pollOptions);
+      }
+      if (!outcome.ok) {
+        setPublishError(outcome.message);
+        return;
+      }
+      showToast(`${KIND_META[type].type} published successfully!`);
+      resetRecording();
+      setActiveCreator(null);
+    } catch {
+      setPublishError('Could not publish. Check your connection and try again.');
+    } finally {
+      setPublishing(false);
     }
-    setPublishing(false);
-
-    if (!outcome.ok) {
-      showToast(outcome.message);
-      return;
-    }
-    showToast(`${KIND_META[type].type} published successfully!`);
-    resetRecording();
-    setActiveCreator(null);
   };
 
   const updatePollOption = (idx, value) => {
@@ -173,7 +215,7 @@ export default function CreatorStudioPage() {
           kind: post.kind,
           title: post.caption || (post.kind === 'voice' ? 'Voice memo' : 'Photo story'),
           date: `${nameOf(post.author_id)} · ${new Date(post.created_at).toLocaleDateString()}`,
-          mediaUrl: post.media_path ? mediaUrls[post.media_path] : null,
+          mediaPath: mediaPath(post),
           duration: post.duration_seconds != null ? formatTime(post.duration_seconds) : null,
           options: options.map((o) => ({ ...o, count: votes.filter((v) => v.option_id === o.id).length })),
           myVote: votes.find((v) => v.voter_id === studio.userId)?.option_id ?? null,
@@ -293,10 +335,15 @@ export default function CreatorStudioPage() {
                   </div>
                 </div>
 
-                {creation.kind === 'photo' && creation.mediaUrl && (
-                  <img src={creation.mediaUrl} alt={creation.title} className="w-full rounded-xl object-cover" />
+                {(creation.kind === 'photo' || creation.kind === 'voice') && creation.mediaPath && (
+                  <FamilyMedia
+                    url={media.urls[creation.mediaPath]}
+                    loading={media.loading}
+                    audio={creation.kind === 'voice'}
+                    label={creation.title}
+                    className="w-full rounded-xl object-cover"
+                  />
                 )}
-                {creation.kind === 'voice' && creation.mediaUrl && <audio controls src={creation.mediaUrl} className="w-full" />}
                 {creation.kind === 'poll' && creation.options?.length > 0 && (
                   <div className="space-y-2">
                     {creation.options.map((option) => {
@@ -377,13 +424,14 @@ export default function CreatorStudioPage() {
                   setActiveCreator(null);
                 }}
                 aria-label="Close"
+                disabled={publishing}
                 className="size-8 flex items-center justify-center rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 transition-colors"
               >
                 <span className="material-symbols-outlined text-sm">close</span>
               </button>
             </div>
 
-            <div className="p-6 overflow-y-auto">
+            <fieldset disabled={publishing} className="min-w-0 p-6 overflow-y-auto">
               {activeCreator === 'photo' && (
                 <div className="space-y-5">
                   <label className="w-full aspect-square bg-slate-50 border-2 border-dashed border-slate-200 rounded-2xl flex flex-col items-center justify-center text-slate-400 hover:border-primary hover:bg-primary/5 transition-colors cursor-pointer relative overflow-hidden">
@@ -435,6 +483,8 @@ export default function CreatorStudioPage() {
                       Start Recording
                     </button>
                   )}
+                  {recordingState === 'requesting' && <p role="status">Waiting for microphone permission…</p>}
+                  {recordingState === 'finishing' && <p role="status">Finishing recording…</p>}
                   {recordingState === 'recording' && (
                     <button onClick={stopRecording} className="bg-slate-900 hover:bg-black text-white font-bold py-3 px-8 rounded-full shadow-lg transition-colors flex items-center gap-2">
                       <span className="material-symbols-outlined">stop_circle</span>
@@ -492,16 +542,17 @@ export default function CreatorStudioPage() {
                   </div>
                 </div>
               )}
-            </div>
+            </fieldset>
 
             <div className="p-4 border-t border-slate-100 bg-slate-50">
+              {publishError && <p role="alert" className="mb-3 text-sm text-rose-700">{publishError}</p>}
               <button
                 onClick={() => handleCreateContent(activeCreator)}
                 disabled={publishing || (!prototype && !studio.live) || (activeCreator === 'voice' && recordingState !== 'done')}
                 className="w-full bg-primary hover:bg-primary-dark text-white font-bold py-3.5 rounded-xl transition-all shadow-lg active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
               >
                 <span className="material-symbols-outlined text-sm">send</span>
-                {publishing ? 'Publishing…' : 'Publish to Family'}
+                {publishing ? (activeCreator === 'poll' ? 'Publishing…' : 'Uploading media…') : 'Publish to Family'}
               </button>
             </div>
           </div>

@@ -1,3 +1,5 @@
+import { runtimeConfig } from '../config/runtime';
+import { apiRequest } from './apiClient';
 import { supabase } from './supabase';
 import type { FamilyRole } from '../context/auth-context';
 
@@ -24,7 +26,60 @@ export type FinishResult =
 // and rules if the constitution has none yet, and skips people who already
 // have a pending invite.
 export async function finishOnboarding(draft: OnboardingDraft, userId: string, fallbackName: string): Promise<FinishResult> {
-  if (!supabase) return { ok: false, step: 'family', message: 'Setup needs a live Supabase project.' };
+  if (runtimeConfig.authMode === 'api') {
+    const me = await apiRequest<{ csrf_token?: string | null }>('/api/auth/me');
+    const csrfToken = me.data.csrf_token ?? null;
+    if (!me.ok || !csrfToken) {
+      return { ok: false, step: 'family', message: 'Please sign in before creating your family.' };
+    }
+
+    const core = await apiRequest<{ family?: { id: string; name: string } | null; membership?: { role: string } | null }>('/api/family/core');
+    if (!core.ok) {
+      return { ok: false, step: 'family', message: core.data.message ?? 'Could not check your family.' };
+    }
+
+    let familyName = core.data.family?.name ?? draft.familyName?.trim() ?? '';
+    if (!core.data.family) {
+      if (!familyName) return { ok: false, step: 'family', message: 'Give your family a name first.' };
+      const created = await apiRequest('/api/family', {
+        method: 'POST',
+        body: { name: familyName, displayName: draft.account?.name?.trim() || fallbackName },
+        csrfToken,
+      });
+      if (!created.ok) {
+        return { ok: false, step: 'family', message: created.data.message ?? 'Could not create family.' };
+      }
+    } else if (core.data.membership && core.data.membership.role !== 'adult') {
+      return { ok: false, step: 'family', message: 'You already belong to a family as a child; an adult there sets it up.' };
+    }
+
+    const existingInvitesRes = await apiRequest<{ invites?: { display_name: string; role: FamilyRole; code: string; accepted_at: string | null; revoked_at: string | null }[] }>('/api/family/invites');
+    const pending = (existingInvitesRes.data.invites ?? []).filter((i) => !i.accepted_at && !i.revoked_at);
+
+    const invites: CreatedInvite[] = [];
+    for (const member of draft.members ?? []) {
+      const name = member.name.trim();
+      if (!name) continue;
+      const already = pending.find((p) => p.display_name === name);
+      if (already) {
+        invites.push({ name, role: already.role, code: already.code });
+        continue;
+      }
+      const invRes = await apiRequest<{ code: string }>('/api/family/invites', {
+        method: 'POST',
+        body: { role: member.role, displayName: name, email: member.email.trim() },
+        csrfToken,
+      });
+      if (!invRes.ok || !invRes.data.code) {
+        return { ok: false, step: 'invites', message: `${name}: ${invRes.data.message ?? 'Could not create invite.'}` };
+      }
+      invites.push({ name, role: member.role, code: invRes.data.code });
+    }
+
+    return { ok: true, familyName, invites };
+  }
+
+  if (!supabase) return { ok: false, step: 'family', message: 'Setup needs a live backend.' };
   const db = supabase;
 
   // 1. The family: reuse the person's family, or create it with them as its first adult.

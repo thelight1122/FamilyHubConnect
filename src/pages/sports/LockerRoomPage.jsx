@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { paths } from '../../config/paths';
+import Icon3D from '../../components/Icon3D';
+import SectionArtwork from '../../components/SectionArtwork';
 import Toast from '../../components/Toast';
 import useToast from '../../hooks/useToast';
 import useFamilyCore from '../../hooks/useFamilyCore';
@@ -43,17 +45,42 @@ export default function LockerRoomPage() {
   };
 
   return (
-    <div className="flex flex-col min-h-screen bg-background-light pb-24">
+    <div className="flex flex-col min-h-screen bg-[#fffbf5] pb-24">
       <Toast message={toast} />
 
       {/* Header */}
-      <header className="sticky top-0 z-10 bg-background-light/80 backdrop-blur-md border-b border-slate-200 px-4 py-4">
-        <div className="flex items-center justify-between max-w-md mx-auto">
-          <h1 className="text-xl font-bold tracking-tight">Locker Room</h1>
+      <header className="sticky top-0 z-10 bg-white/90 backdrop-blur-md border-b border-amber-100 px-4 py-4">
+        <div className="flex items-center justify-between">
+          <h1 className="text-xl font-black tracking-tight text-slate-900">Sports Locker Room</h1>
         </div>
       </header>
 
-      <main className="max-w-md mx-auto w-full px-4 py-6 space-y-8">
+      <main className="w-full px-4 py-5 space-y-6">
+        <section
+          className="rounded-3xl p-5 sm:p-6 text-white pixar-card-3d animate-pixar-pop"
+          style={{ background: 'linear-gradient(135deg, #10b981 0%, #16a34a 55%, #0ea5e9 100%)' }}
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-center">
+            <div className="sm:col-span-7 flex items-center gap-4">
+              <Icon3D name="sports" sizeClass="size-16" animate />
+              <div>
+                <span className="inline-flex items-center rounded-full bg-white/25 px-3 py-0.5 text-[11px] font-extrabold uppercase tracking-wider">
+                  Team Hub
+                </span>
+                <h2 className="text-2xl font-black leading-tight mt-1">
+                  {team?.name ?? 'Family Sports'}
+                </h2>
+                <p className="text-emerald-50 text-sm font-semibold">
+                  Schedules, gear checklists, and team contacts.
+                </p>
+              </div>
+            </div>
+            <div className="sm:col-span-5">
+              <SectionArtwork asset="sports-team" eager className="animate-pixar-float" />
+            </div>
+          </div>
+        </section>
+
         {sports.error && <p className="rounded-lg bg-rose-50 p-3 text-sm font-semibold text-rose-700">{sports.error}</p>}
 
         {/* Team Switcher */}

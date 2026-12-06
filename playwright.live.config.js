@@ -25,7 +25,7 @@ export default defineConfig({
     launchOptions: { args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] },
   },
   webServer: {
-    command: `npx vite build --outDir dist-live && npx vite preview --outDir dist-live --port ${port} --strictPort`,
+    command: `npx vite build --mode test --outDir dist-live && npx vite preview --outDir dist-live --port ${port} --strictPort`,
     url: `http://localhost:${port}`,
     reuseExistingServer: false,
     timeout: 120000,

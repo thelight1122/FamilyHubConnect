@@ -13,10 +13,10 @@ const blankMember = () => ({
 
 export default function OnboardingSetupPage() {
   const navigate = useNavigate();
-  const { supabaseAuthEnabled, isLoggedIn, currentUser, signUp } = useAuth();
+  const { liveAuthEnabled, isLoggedIn, currentUser, signUp } = useAuth();
   // Live and already signed in: the account exists, so skip the login fields.
-  const signedIn = supabaseAuthEnabled && isLoggedIn;
-  const needsAccount = supabaseAuthEnabled && !isLoggedIn;
+  const signedIn = liveAuthEnabled && isLoggedIn;
+  const needsAccount = liveAuthEnabled && !isLoggedIn;
   const saved = readDraft();
   const [account, setAccount] = useState({ name: saved?.account?.name ?? '', email: saved?.account?.email ?? '' });
   const [password, setPassword] = useState('');

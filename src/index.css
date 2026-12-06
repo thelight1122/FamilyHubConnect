@@ -6,10 +6,10 @@
   * { box-sizing: border-box; }
   body {
     font-family: 'Plus Jakarta Sans', sans-serif;
-    background-color: #f8fafc; /* Surface-0: The Base */
+    background-color: #fffbf5;
     margin: 0;
     min-height: 100dvh;
-    color: #0f172a;
+    color: #1e293b;
     -webkit-font-smoothing: antialiased;
   }
   button { cursor: pointer; }
@@ -25,44 +25,123 @@
 }
 
 @keyframes page-fade-in {
-  from { opacity: 0; transform: translateY(12px); }
-  to   { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; transform: translateY(14px) scale(0.985); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes pixar-float {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50%      { transform: translateY(-6px) rotate(1.2deg); }
+}
+
+@keyframes pixar-pop {
+  0%   { opacity: 0; transform: scale(0.86) translateY(16px); }
+  65%  { opacity: 1; transform: scale(1.03) translateY(-2px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes pixar-wiggle {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  25%      { transform: rotate(-4deg) scale(1.06); }
+  75%      { transform: rotate(4deg) scale(1.06); }
 }
 
 @layer components {
-  /* Tonal Surfaces: Designing with Depth instead of Borders */
-  .bg-surface-0 { @apply bg-slate-50; }
+  /* Tonal Surfaces: Playful & Warm */
+  .bg-surface-0 { @apply bg-[#fffbf5]; }
   .bg-surface-1 { @apply bg-white; }
-  .bg-surface-2 { @apply bg-slate-50/50; }
+  .bg-surface-2 { @apply bg-amber-50/50; }
   .bg-surface-3 { @apply bg-white shadow-xl; }
+
+  /* 3D Pixar Claymorphic Cards & Buttons */
+  .playful-card {
+    @apply bg-white rounded-3xl border-2 border-slate-100/90 transition-all duration-300;
+    box-shadow:
+      inset 0 2px 3px rgba(255, 255, 255, 0.95),
+      0 8px 0 -2px rgba(226, 232, 240, 0.75),
+      0 18px 34px -10px rgba(30, 41, 59, 0.10);
+  }
+
+  .pixar-card-3d {
+    transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.35s ease;
+    box-shadow:
+      inset 0 3px 6px rgba(255, 255, 255, 0.9),
+      0 10px 0 -2px rgba(203, 213, 225, 0.65),
+      0 22px 42px -12px rgba(37, 99, 235, 0.16);
+  }
+  .pixar-card-3d:hover {
+    transform: perspective(900px) translateY(-4px) rotateX(1.5deg) scale(1.015);
+  }
+  .pixar-card-3d:active {
+    transform: translateY(3px) scale(0.985);
+  }
+
+  .pixar-btn {
+    transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
+    box-shadow:
+      inset 0 2px 3px rgba(255, 255, 255, 0.38),
+      0 5px 0 0 rgba(29, 78, 216, 0.9),
+      0 12px 24px -6px rgba(37, 99, 235, 0.35);
+  }
+  .pixar-btn:hover:not(:disabled) {
+    transform: translateY(-2px) scale(1.015);
+  }
+  .pixar-btn:active:not(:disabled) {
+    transform: translateY(3px) scale(0.98);
+    box-shadow:
+      inset 0 2px 3px rgba(255, 255, 255, 0.25),
+      0 2px 0 0 rgba(29, 78, 216, 0.9),
+      0 6px 12px -4px rgba(37, 99, 235, 0.3);
+  }
+
+  .pixar-icon-box {
+    box-shadow:
+      inset 0 3px 6px rgba(255, 255, 255, 0.85),
+      0 6px 0 -1px rgba(148, 163, 184, 0.30),
+      0 12px 20px -6px rgba(15, 23, 42, 0.16);
+    transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .group:hover .pixar-icon-box {
+    transform: translateY(-3px) rotate(-3deg) scale(1.08);
+  }
+
+  .animate-pixar-float {
+    animation: pixar-float 4.5s ease-in-out infinite;
+  }
+  .animate-pixar-pop {
+    animation: pixar-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+  .hover-pixar-wiggle:hover {
+    animation: pixar-wiggle 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
 
   /* Glassmorphism: Luminous Transparency */
   .glass-card {
-    @apply bg-white/70 backdrop-blur-2xl border border-white/20;
+    @apply bg-white/90 backdrop-blur-2xl border-2 border-white shadow-lifted;
   }
   
   .glass-header {
-    @apply sticky top-0 z-40 bg-white/60 backdrop-blur-xl border-b border-white/10;
+    @apply sticky top-0 z-40 bg-white/85 backdrop-blur-xl border-b border-amber-100/80;
   }
 
   .glass-nav {
-    @apply fixed bottom-0 left-0 right-0 z-50 bg-white/80 backdrop-blur-2xl border-t border-white/20;
+    @apply fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-2xl border-t-2 border-amber-100;
   }
 
   /* Atmospheric Shadows: Soft Occlusions */
   .shadow-atmospheric {
-    box-shadow: 0 20px 40px -10px rgba(15, 23, 42, 0.08), 
-                0 10px 20px -5px rgba(15, 23, 42, 0.04);
+    box-shadow: 0 16px 36px -10px rgba(37, 99, 235, 0.10), 
+                0 6px 16px -6px rgba(15, 23, 42, 0.05);
   }
 
   .shadow-lifted {
-    box-shadow: 0 30px 60px -12px rgba(15, 23, 42, 0.12), 
-                0 18px 36px -18px rgba(15, 23, 42, 0.08);
+    box-shadow: 0 24px 50px -12px rgba(37, 99, 235, 0.14), 
+                0 12px 24px -12px rgba(15, 23, 42, 0.08);
   }
 
   /* Mesh Background */
   .bg-mesh-gradient {
-    background: linear-gradient(135deg, #fff1f2 0%, #fff7ed 50%, #f0f9ff 100%);
+    background: linear-gradient(135deg, #fef3c7 0%, #ffe4e6 45%, #e0f2fe 100%);
     background-size: 200% 200%;
     animation: mesh-gradient-flow 15s ease infinite;
   }

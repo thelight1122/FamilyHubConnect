@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import BackHeader from '../../components/BackHeader';
+import Icon3D from '../../components/Icon3D';
+import SectionArtwork from '../../components/SectionArtwork';
 import { paths } from '../../config/paths';
 import { orbIds, recordGovernanceEvent } from '../../pod';
 import Toast from '../../components/Toast';
@@ -66,22 +68,28 @@ export default function MaintenancePage() {
   };
 
   return (
-    <div className="relative flex min-h-screen w-full flex-col max-w-md mx-auto bg-surface-0 text-slate-900 overflow-x-hidden">
+    <div className="relative flex min-h-screen w-full flex-col bg-[#fffbf5] text-slate-900 overflow-x-hidden">
       <Toast message={toast} />
       <BackHeader title="Maintenance" backTo={paths.adultDashboard} />
 
       <main className="flex-1 overflow-y-auto px-4 py-5 pb-28 space-y-6">
-        <section className="rounded-3xl bg-slate-900 text-white p-5 shadow-lifted">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="text-[10px] font-black uppercase tracking-widest text-white/60">Adult Utility Orb</p>
-              <h1 className="mt-2 text-2xl font-black leading-tight">Household maintenance</h1>
-              <p className="mt-2 text-sm leading-relaxed text-white/70">
-                Vehicle, home, and subscription reminders in one guardian-owned view.
-              </p>
+        <section
+          className="rounded-3xl text-white p-5 sm:p-6 pixar-card-3d animate-pixar-pop"
+          style={{ background: 'linear-gradient(135deg, #f59e0b 0%, #ea580c 55%, #b45309 100%)' }}
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-center">
+            <div className="sm:col-span-7 flex items-start gap-4">
+              <Icon3D name="maintenance" sizeClass="size-16" animate />
+              <div>
+                <p className="text-[11px] font-black uppercase tracking-widest text-amber-100">Home &amp; Auto</p>
+                <h1 className="mt-1 text-2xl font-black leading-tight">Household maintenance</h1>
+                <p className="mt-1.5 text-sm font-semibold leading-relaxed text-amber-50">
+                  Vehicle, home, and subscription reminders in one view.
+                </p>
+              </div>
             </div>
-            <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-white/10">
-              <span className="material-symbols-outlined">handyman</span>
+            <div className="sm:col-span-5">
+              <SectionArtwork asset="maintenance" eager className="animate-pixar-float" />
             </div>
           </div>
 

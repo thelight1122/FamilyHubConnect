@@ -12,34 +12,45 @@ export default function useLiveQuery<T>(familyId: string | undefined, empty: NoI
   const { currentUser } = useAuth();
   const userId = currentUser?.id ?? null;
   const db = familyId && userId ? supabase : null;
-  const [data, setData] = useState<T>(empty);
-  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<{ familyId: string; userId: string; data: T; error: string | null }>();
+  const requestSequence = useRef(0);
 
   // Hooks pass the loader and empty value inline, so their identity changes
   // every render. Keep the latest in a ref; only the family and user decide
   // when to reload.
-  const latest = useRef({ empty, loader });
+  const latest = useRef({ empty, loader, familyId, userId });
   useEffect(() => {
-    latest.current = { empty, loader };
+    latest.current = { empty, loader, familyId, userId };
   });
 
   const load = useCallback(async () => {
-    if (!db || !familyId || !userId) {
-      setData(latest.current.empty);
-      return;
+    if (!db || !familyId || !userId
+      || latest.current.familyId !== familyId || latest.current.userId !== userId) return;
+    const sequence = ++requestSequence.current;
+    try {
+      const next = await latest.current.loader(db, familyId, userId);
+      if (sequence !== requestSequence.current
+        || latest.current.familyId !== familyId || latest.current.userId !== userId) return;
+      setResult({ familyId, userId, data: next.error ? latest.current.empty : next.data, error: next.error?.message ?? null });
+    } catch {
+      if (sequence !== requestSequence.current
+        || latest.current.familyId !== familyId || latest.current.userId !== userId) return;
+      setResult({ familyId, userId, data: latest.current.empty, error: 'Could not load family data. Check your connection and reload the page.' });
     }
-    const result = await latest.current.loader(db, familyId, userId);
-    setError(result.error?.message ?? null);
-    if (!result.error) setData(result.data);
   }, [db, familyId, userId]);
 
   useEffect(() => {
-    Promise.resolve().then(load);
+    let active = true;
+    Promise.resolve().then(() => { if (active) void load(); });
+    return () => {
+      active = false;
+      requestSequence.current += 1;
+    };
   }, [load]);
 
   // Runs a write against the live database, then reloads.
   const write = useCallback(
-    async (run: (db: FamilyDatabase, familyId: string, userId: string) => PromiseLike<{ error: PostgrestError | null }>): Promise<LiveResult> => {
+    async (run: (db: FamilyDatabase, familyId: string, userId: string) => PromiseLike<{ error: Pick<PostgrestError, 'message'> | null }>): Promise<LiveResult> => {
       if (!db || !familyId || !userId) return NOT_LIVE;
       const { error: writeError } = await run(db, familyId, userId);
       if (!writeError) await load();
@@ -48,7 +59,8 @@ export default function useLiveQuery<T>(familyId: string | undefined, empty: NoI
     [db, familyId, load, userId]
   );
 
-  return { data, error, live: Boolean(db), userId, reload: load, write };
+  const current = result?.familyId === familyId && result?.userId === userId;
+  return { data: current ? result.data : empty, error: current ? result.error : null, live: Boolean(db), userId, reload: load, write };
 }
 
 // Combines several query results into one { data, error } for a loader.

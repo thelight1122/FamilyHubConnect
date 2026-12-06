@@ -1,0 +1,21 @@
+.fhc-avatar-studio{box-sizing:border-box;width:min(420px,calc(100% - 24px));max-height:85dvh;overflow:auto;border:1px solid #c5d9f6;border-radius:24px;padding:20px;color:#18304b;background:#fffdf9;box-shadow:0 16px 64px #18304b33;font-family:inherit}
+.fhc-avatar-studio::backdrop{background:#172c4e88}
+.fhc-avatar-studio header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.fhc-avatar-studio h2{margin:0;font-size:1.3rem}
+.fhc-avatar-studio button,.fhc-avatar-studio select{min-height:44px;border:1px solid #8caed6;border-radius:12px;padding:8px 12px;font:inherit;color:#18304b;background:white}
+.fhc-avatar-studio button:focus-visible,.fhc-avatar-studio select:focus-visible{outline:3px solid #215aa7;outline-offset:3px}
+.fhc-avatar-studio button:disabled{opacity:.55}
+.fhc-avatar-studio fieldset{border:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.fhc-avatar-studio legend{font-weight:700;padding:12px 0}
+.fhc-avatar-studio label{display:flex;flex-direction:column;gap:6px;font-size:.9rem}
+.fhc-avatar-studio select{width:100%}
+.fhc-avatar-preview{width:180px;height:180px;margin:20px auto;display:grid;place-items:center;text-align:center;overflow:hidden;border:3px solid #96bdf4;border-radius:50%;background:radial-gradient(circle at 30% 20%,#fff,#e8f2ff);box-shadow:inset 0 0 15px #fff,0 8px 24px #4c8ce633}
+.fhc-avatar-preview img{width:100%;height:100%;object-fit:cover}
+.fhc-avatar-preview span{padding:20px;font-size:.85rem}
+.fhc-avatar-studio footer{padding-top:12px;display:flex;justify-content:flex-end}
+.fhc-avatar-studio footer button{background:#215aa7;color:white}
+@media(max-width:340px){.fhc-avatar-studio fieldset{grid-template-columns:1fr}}
+
+.fhc-avatar-orb{width:48px;height:48px;padding:2px;display:grid;place-items:center;overflow:hidden;border:2px solid #96bdf4;border-radius:50%;background:radial-gradient(circle at 25% 20%,white,#dbeaff);box-shadow:inset 0 0 6px white,0 3px 10px #4c8ce633;color:#215aa7;font:700 1rem inherit;cursor:pointer}
+.fhc-avatar-orb img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.fhc-avatar-orb:focus-visible{outline:3px solid #215aa7;outline-offset:3px}

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { paths } from '../../config/paths';
 import BackHeader from '../../components/BackHeader';
+import Icon3D from '../../components/Icon3D';
+import SectionArtwork from '../../components/SectionArtwork';
 import Toast from '../../components/Toast';
 import useToast from '../../hooks/useToast';
 import useAuth from '../../context/useAuth';
@@ -62,31 +64,41 @@ export default function HealthPage() {
   };
 
   return (
-    <div className="relative flex min-h-screen w-full flex-col max-w-md mx-auto bg-white shadow-xl overflow-x-hidden">
+    <div className="relative flex min-h-screen w-full flex-col bg-[#fffbf5] overflow-x-hidden">
+      <Toast message={toast} />
       <BackHeader title="Health Logs" backTo={paths.more} />
 
-      {/* Profile Header Section */}
-      <div className="flex p-4">
-        <div className="flex w-full flex-col gap-4">
-          <div className="flex gap-4 items-center">
-            <div className="flex h-20 w-20 items-center justify-center rounded-full bg-primary/10 text-primary ring-4 ring-primary/10">
-              <span className="material-symbols-outlined text-4xl">person</span>
+      {/* 3D Pixar Health Hero */}
+      <div className="p-4">
+        <section
+          className="rounded-3xl p-5 sm:p-6 text-white pixar-card-3d animate-pixar-pop"
+          style={{ background: 'linear-gradient(135deg, #10b981 0%, #059669 55%, #0d9488 100%)' }}
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-center">
+            <div className="sm:col-span-7 flex items-center gap-4">
+              <Icon3D name="health" sizeClass="size-16" animate />
+              <div>
+                <span className="inline-flex items-center rounded-full bg-white/25 px-3 py-0.5 text-[11px] font-extrabold uppercase tracking-wider">
+                  Family Care
+                </span>
+                <p className="text-2xl font-black leading-tight mt-1">{subject?.display_name ?? 'Family Member'}</p>
+                <p className="text-emerald-50 text-sm font-semibold">
+                  {logs.length ? `${logs.length} recent ${logs.length === 1 ? 'entry' : 'entries'}` : 'No live health logs yet'}
+                </p>
+              </div>
             </div>
-            <div className="flex flex-col">
-              <p className="text-slate-900 text-2xl font-bold leading-tight tracking-tight">{subject?.display_name ?? 'Family Member'}</p>
-              <p className="text-slate-500 text-sm font-normal leading-normal">
-                {logs.length ? `${logs.length} recent ${logs.length === 1 ? 'entry' : 'entries'}` : 'No live health logs yet'}
-              </p>
+            <div className="sm:col-span-5">
+              <SectionArtwork asset="family-care" eager className="animate-pixar-float" />
             </div>
           </div>
           {health.live && people.length > 1 && (
-            <div className="flex gap-2 overflow-x-auto" aria-label="Whose health">
+            <div className="flex gap-2 overflow-x-auto mt-4" aria-label="Whose health">
               {people.map((person) => (
                 <button
                   key={person.user_id}
                   onClick={() => setSubjectId(person.user_id)}
                   className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-semibold border ${
-                    person.user_id === subject?.user_id ? 'bg-primary text-white border-primary' : 'bg-white text-slate-600 border-slate-200'
+                    person.user_id === subject?.user_id ? 'bg-white text-emerald-700 border-white' : 'bg-white/20 text-white border-white/40'
                   }`}
                 >
                   {person.user_id === myId ? 'Me' : person.display_name}
@@ -94,7 +106,7 @@ export default function HealthPage() {
               ))}
             </div>
           )}
-        </div>
+        </section>
       </div>
 
       {health.error && <p className="mx-4 rounded-lg bg-rose-50 p-3 text-sm font-semibold text-rose-700">{health.error}</p>}

@@ -1,11 +1,17 @@
 import useLiveQuery, { combine } from './useLiveQuery';
-import { uploadFamilyMedia } from '../lib/media';
+import { useApiModule } from './useApiModule';
+import { isSupportedFamilyPhoto, saveFamilyMedia } from '../lib/media';
 import { failed } from './liveResult';
 
 export type EventKind = 'game' | 'practice' | 'other';
 
 export default function useSports(familyId: string | undefined) {
-  const query = useLiveQuery(familyId, { teams: [], events: [], contacts: [], checklist: [], messages: [] }, async (db, fid) =>
+  const api = useApiModule<{ teams: any[]; events: any[]; contacts: any[]; checklist: any[]; messages: any[] }>(
+    '/api/family/sports',
+    { teams: [], events: [], contacts: [], checklist: [], messages: [] },
+    Boolean(familyId)
+  );
+  const query = useLiveQuery(api.active ? undefined : familyId, { teams: [], events: [], contacts: [], checklist: [], messages: [] }, async (db, fid) =>
     combine({
       teams: await db.from('teams').select('id, name, league, record').eq('family_id', fid).order('created_at'),
       events: await db
@@ -26,16 +32,41 @@ export default function useSports(familyId: string | undefined) {
   );
 
   const sendMessage = async (teamId: string, body: string, attachment: File | null = null) => {
-    let attachmentPath: string | null = null;
-    if (attachment && familyId) {
-      const upload = await uploadFamilyMedia(familyId, attachment);
-      if (!upload.ok) return failed(upload.message);
-      attachmentPath = upload.path;
+    if (attachment && !isSupportedFamilyPhoto(attachment)) {
+      return failed('That file type is not supported. Choose a JPEG, PNG, WebP, or GIF photo.');
     }
-    return query.write((db, fid, uid) =>
-      db.from('team_messages').insert({ team_id: teamId, family_id: fid, author_id: uid, body: body.trim(), attachment_path: attachmentPath })
-    );
+    return query.write((db, fid, uid) => {
+      const insert = (path: string | null) => db.from('team_messages').insert({
+        team_id: teamId, family_id: fid, author_id: uid, body: body.trim(), attachment_path: path,
+      });
+      if (!attachment) return insert(null);
+      return saveFamilyMedia(fid, attachment, insert, async (path) => {
+        const { data } = await db.from('team_messages').select('id')
+          .eq('family_id', fid).eq('team_id', teamId).eq('author_id', uid).eq('attachment_path', path)
+          .limit(1).maybeSingle();
+        return Boolean(data);
+      });
+    });
   };
+
+  if (api.active) {
+    return {
+      teams: api.data.teams ?? [],
+      events: api.data.events ?? [],
+      contacts: api.data.contacts ?? [],
+      checklist: api.data.checklist ?? [],
+      messages: (api.data.messages ?? []).map((m) => ({ ...m, author_id: m.sender_id ?? m.author_id })),
+      live: true,
+      error: api.error,
+      addTeam: (name: string, league: string) => api.post('/api/family/sports/team', { name, league }),
+      addEvent: (teamId: string, kind: EventKind, title: string, when: string, location: string) =>
+        api.post('/api/family/sports/event', { teamId, kind, title, when, location }),
+      addChecklistItem: async () => failed('Checklist items coming soon.'),
+      togglePacked: async () => failed('Checklist items coming soon.'),
+      addContact: async () => failed('Contacts coming soon.'),
+      sendMessage: (teamId: string, body: string) => api.post('/api/family/sports/message', { teamId, body }),
+    };
+  }
 
   return {
     ...query.data,

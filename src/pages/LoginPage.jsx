@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import Icon3D from '../components/Icon3D';
+import SectionArtwork from '../components/SectionArtwork';
 import { paths } from '../config/paths';
 import useAuth from '../context/useAuth';
 
@@ -8,7 +10,8 @@ export default function LoginPage() {
   const [searchParams] = useSearchParams();
   // Where to go after signing in, e.g. back to an invite link. Only same-site paths.
   const next = searchParams.get('next')?.startsWith('/') ? searchParams.get('next') : null;
-  const { login, authMode, mockAuthEnabled, supabaseAuthEnabled } = useAuth();
+  const { login, authMode, mockAuthEnabled, apiAuthEnabled, supabaseAuthEnabled } = useAuth();
+  const liveAuthEnabled = apiAuthEnabled || supabaseAuthEnabled;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [selectedRole, setSelectedRole] = useState('adult'); // 'adult' or 'child'
@@ -36,12 +39,11 @@ export default function LoginPage() {
       <div className="max-w-[440px] w-full animate-page-fade-in">
         
         {/* Logo / Branding */}
-        <div className="text-center mb-10">
-          <div className="inline-flex items-center justify-center size-20 bg-white shadow-lifted rounded-[2rem] mb-6 transform hover:rotate-6 transition-transform">
-            <span className="material-symbols-outlined text-primary text-4xl filled-icon">family_home</span>
+        <div className="text-center mb-6">
+          <div className="mx-auto max-w-[260px] rounded-3xl overflow-hidden shadow-lifted border-2 border-white/80 mb-4 animate-pixar-float">
+            <img src="/icons/family-hub-logo.jpg" alt="Family Hub Connect" className="w-full h-auto block" />
           </div>
-          <h1 className="text-4xl font-black tracking-tight text-slate-900 mb-2">Family Hub</h1>
-          <p className="text-slate-500 font-medium">Your family headquarters, simplified.</p>
+          <p className="text-slate-600 font-semibold">Your family headquarters, simplified.</p>
         </div>
 
         {/* glass-card Container */}
@@ -111,7 +113,7 @@ export default function LoginPage() {
             <div className="space-y-1.5">
               <div className="flex justify-between items-center px-1">
                 <label className="text-[13px] font-bold text-slate-500 uppercase tracking-widest">Password</label>
-                <button type="button" className="text-[11px] font-bold text-primary hover:underline uppercase tracking-wider">Forgot password?</button>
+                <button type="button" onClick={() => navigate('/forgot-password')} className="text-[11px] font-bold text-primary hover:underline uppercase tracking-wider">Forgot password?</button>
               </div>
               <div className="relative group">
                 <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-primary transition-colors text-xl">lock</span>
@@ -138,7 +140,7 @@ export default function LoginPage() {
         </div>
 
         <p className="text-center mt-10 text-slate-500 font-medium text-sm">
-          Don't have an account? <button className="text-primary font-bold hover:underline" onClick={() => navigate(supabaseAuthEnabled && next ? `${paths.signup}?next=${encodeURIComponent(next)}` : paths.onboardingSetup)}>Create Family Account</button>
+          Don't have an account? <button className="text-primary font-bold hover:underline" onClick={() => navigate(liveAuthEnabled ? (next ? `${paths.signup}?next=${encodeURIComponent(next)}` : paths.signup) : paths.onboardingSetup)}>Create Family Account</button>
         </p>
       </div>
     </div>

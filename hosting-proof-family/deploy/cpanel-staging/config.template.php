@@ -1,0 +1,51 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Outside-webroot staging configuration template for Namecheap cPanel.
+ * - SubMinder target account: Stellar18 / server241 (MariaDB 11.4.13; published Stellar mail limit 50/hr/domain).
+ * - Family Hub target account (working assumption): StellarBus18 / business151 (MariaDB 11.4.13).
+ * Keep each product's sessions, config, database, and media root strictly separate per account.
+ * Deploy to: /home/<cpanel_user>/config/<app>-staging.php (chmod 0640).
+ * NEVER commit populated credentials or place this file inside public_html.
+ */
+return [
+    'app_env' => 'staging',
+    // Canonical staging host/origin; do NOT derive deployment identity from arbitrary Host headers.
+    'canonical_host' => '[STAGING-SUBDOMAIN-SELECTED-IN-CPANEL]',
+    'app_origin' => 'https://[STAGING-SUBDOMAIN-SELECTED-IN-CPANEL]',
+    // Host-specific proxy trust only; never blindly trust X-Forwarded-* headers.
+    'trusted_proxies' => [],
+    'db' => [
+        'dsn' => 'mysql:host=localhost;port=3306;dbname=[CPANEL_DB_NAME];charset=utf8mb4',
+        'user' => '[CPANEL_RUNTIME_DB_USER]', // Least-privilege: SELECT, INSERT, UPDATE, DELETE only
+        'pass' => '[SET_OUTSIDE_REPO]',
+    ],
+    'session' => [
+        // __Host- prefix requires: HTTPS Secure=true, Path='/', and NO Domain attribute (domain => null).
+        // Provider/framework must enforce these exact attributes on Set-Cookie.
+        'cookie_name' => '__Host-app_session',
+        'path' => '/',
+        'domain' => null,
+        'lifetime_sec' => 1800,
+        'secure' => true,
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ],
+    'storage' => [
+        'private_media_root' => '/home/[CPANEL_USER]/private_media/[APP]-staging', // chmod 0750
+        'max_upload_bytes' => 10 * 1024 * 1024, // 10 MB per file
+    ],
+    'smtp' => [
+        'host' => '[VERIFIED_CPANEL_SMTP_HOST]',
+        'port' => 465,
+        'encryption' => 'smtps',
+        'user' => '[STAGING_MAILBOX]',
+        'pass' => '[SET_OUTSIDE_REPO]',
+        'from' => '[STAGING_MAILBOX]',
+    ],
+    'staging_access' => [
+        // Server-controlled synthetic test cohort only; no unrestricted public paywall bypass
+        'allowlist_emails' => [],
+    ],
+];

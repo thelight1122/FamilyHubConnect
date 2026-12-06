@@ -1,0 +1,112 @@
+[
+  {
+    "id": "family-planning",
+    "src": "/illustrations/family-hub/fhc-family-planning-v01.webp",
+    "width": 768,
+    "height": 576,
+    "bytes": 59636,
+    "sha256": "19fd5208121bd8e88277d14ed9200d13b294f85ba2db322aaaec3fae1d5af116",
+    "decorative": true,
+    "alt": ""
+  },
+  {
+    "id": "shared-chores",
+    "src": "/illustrations/family-hub/fhc-shared-chores-v01.webp",
+    "width": 768,
+    "height": 576,
+    "bytes": 70556,
+    "sha256": "a5973712c7c8c09e35b9aec30f9ca6a742dec285b087a2d6d6c2f86d5bb1baae",
+    "decorative": true,
+    "alt": ""
+  },
+  {
+    "id": "family-memories",
+    "src": "/illustrations/family-hub/fhc-family-memories-v01.webp",
+    "width": 768,
+    "height": 576,
+    "bytes": 60276,
+    "sha256": "62926e56ca3f77d5d5c6685d99e0bf6e9923026ae942699b3ac902929e6474bf",
+    "decorative": true,
+    "alt": ""
+  },
+  {
+    "id": "creator-studio",
+    "src": "/illustrations/family-hub/fhc-creator-studio-v01.webp",
+    "width": 768,
+    "height": 576,
+    "bytes": 56282,
+    "sha256": "7ab310f1e867de6dbdf2c78c1786e84d8d756dd0372ff43432211136cbe8e408",
+    "decorative": true,
+    "alt": ""
+  },
+  {
+    "id": "finance-learning",
+    "src": "/illustrations/family-hub/fhc-finance-learning-v01.webp",
+    "width": 768,
+    "height": 576,
+    "bytes": 75238,
+    "sha256": "30e5feeb16e2287b0ef42482c55ff175c31e58913a44733e1e7f047661468256",
+    "decorative": true,
+    "alt": ""
+  },
+  {
+    "id": "family-listening",
+    "src": "/illustrations/family-hub/fhc-family-listening-v01.webp",
+    "width": 768,
+    "height": 576,
+    "bytes": 52652,
+    "sha256": "de462c6cc20276bfecf62c438043b34a913023e4d4a4200d9896bb1b67013b9c",
+    "decorative": true,
+    "alt": ""
+  },
+  {
+    "id": "sports-team",
+    "src": "/illustrations/family-hub/fhc-sports-team-v01.webp",
+    "width": 768,
+    "height": 576,
+    "bytes": 61968,
+    "sha256": "ef34da5f8cafe2fad358c3e27c4f96d661b0370f81e7f34eff1875a1028f64c9",
+    "decorative": true,
+    "alt": ""
+  },
+  {
+    "id": "pet-care",
+    "src": "/illustrations/family-hub/fhc-pet-care-v01.webp",
+    "width": 768,
+    "height": 576,
+    "bytes": 57424,
+    "sha256": "5b8fe6d8defbf4172022068223167342d3eba0ecaab1a902a804b48dc704fa3d",
+    "decorative": true,
+    "alt": ""
+  },
+  {
+    "id": "family-care",
+    "src": "/illustrations/family-hub/fhc-family-care-v01.webp",
+    "width": 768,
+    "height": 576,
+    "bytes": 60004,
+    "sha256": "cef5620bad02fb2afe6f6d5ce84f87ae83c994cc3169f826734a82a3269ece11",
+    "decorative": true,
+    "alt": ""
+  },
+  {
+    "id": "maintenance",
+    "src": "/illustrations/family-hub/fhc-maintenance-v01.webp",
+    "width": 768,
+    "height": 576,
+    "bytes": 59396,
+    "sha256": "1c89d800d810e2c52e547d828a764ad6d8d7fab174bfd2ec8464a1ec08c8b74a",
+    "decorative": true,
+    "alt": ""
+  },
+  {
+    "id": "quiet-home",
+    "src": "/illustrations/family-hub/fhc-quiet-home-v01.webp",
+    "width": 768,
+    "height": 576,
+    "bytes": 42498,
+    "sha256": "716f9b00dcae664f7a192d976da3085a92275b46087a132af35ceac5a125b699",
+    "decorative": true,
+    "alt": ""
+  }
+]
