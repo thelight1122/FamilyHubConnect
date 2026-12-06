@@ -7,8 +7,6 @@ import { paths } from '../../config/routes';
 import useToast from '../../hooks/useToast';
 import Toast from '../../components/Toast';
 
-const avatarColors = ['bg-[#4c8ce6]', 'bg-rose-400', 'bg-amber-400', 'bg-green-400'];
-
 export default function MorePage() {
   const navigate = useNavigate();
   const { logout } = useAuth();
@@ -28,8 +26,6 @@ export default function MorePage() {
 
     showToast(item.feedback);
   };
-
-  const handleUnavailableAction = (message) => showToast(message);
 
   return (
     <div className="px-4 sm:px-6 pt-6 pb-8 space-y-6">

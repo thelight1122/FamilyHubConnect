@@ -51,10 +51,28 @@ export default function useInvites(familyId: string | undefined) {
     }
   }, [apiAuthEnabled, familyId]);
 
+  // Initial load; state is only set from the request's callbacks, and a
+  // response that arrives after the family changes is dropped.
   useEffect(() => {
     if (!apiAuthEnabled || !familyId) return;
-    void loadApiInvites();
-  }, [apiAuthEnabled, familyId, loadApiInvites]);
+    let cancelled = false;
+    apiRequest<{ invites: InviteRecord[] }>('/api/family/invites')
+      .then(({ ok, data }) => {
+        if (cancelled) return;
+        if (!ok) {
+          setApiError(data.message ?? 'Could not load invites.');
+          return;
+        }
+        setApiInvites(data.invites ?? []);
+        setApiError(null);
+      })
+      .catch(() => {
+        if (!cancelled) setApiError('Could not load invites.');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [apiAuthEnabled, familyId]);
 
   const query = useLiveQuery(apiAuthEnabled ? undefined : familyId, [], (db, fid) =>
     db

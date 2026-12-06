@@ -1,5 +1,6 @@
 import useLiveQuery from './useLiveQuery';
 import { useApiModule } from './useApiModule';
+import type { Tables } from '../types/database';
 
 export type MaintenanceSection = 'vehicles' | 'home' | 'subscriptions';
 export type MaintenanceStatus = 'Overdue' | 'Due soon' | 'Schedule' | 'Active' | 'Done';
@@ -17,7 +18,7 @@ export function maintenanceStatus(item: { due_on: string | null; handled_at: str
 }
 
 export default function useMaintenance(familyId: string | undefined) {
-  const api = useApiModule<{ items: any[] }>('/api/family/maintenance', { items: [] }, Boolean(familyId));
+  const api = useApiModule<{ items: Tables<'maintenance_items'>[] }>('/api/family/maintenance', { items: [] }, Boolean(familyId));
   const query = useLiveQuery(api.active ? undefined : familyId, [], (db, fid) =>
     db
       .from('maintenance_items')

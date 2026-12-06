@@ -1,5 +1,6 @@
 import useLiveQuery, { combine } from './useLiveQuery';
 import { useApiModule } from './useApiModule';
+import type { Tables } from '../types/database';
 
 export const HEALTH_EVENT_TYPES = ['Illness', 'Injury', 'Doctor Visit', 'Medication Change', 'Other'] as const;
 export type HealthEventType = (typeof HEALTH_EVENT_TYPES)[number];
@@ -7,7 +8,7 @@ export type HealthEventType = (typeof HEALTH_EVENT_TYPES)[number];
 // The database returns only what this person may see: their own records,
 // plus the children's if they are an adult.
 export default function useHealth(familyId: string | undefined) {
-  const api = useApiModule<{ logs: any[]; medications: any[] }>(
+  const api = useApiModule<{ logs: (Tables<'health_logs'> & { event_type?: string })[]; medications: Tables<'medications'>[] }>(
     '/api/family/health',
     { logs: [], medications: [] },
     Boolean(familyId)

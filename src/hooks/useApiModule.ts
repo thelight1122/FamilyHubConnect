@@ -24,10 +24,28 @@ export function useApiModule<T>(endpoint: string, initialData: T, enabled: boole
     }
   }, [active, endpoint]);
 
+  // Initial load; state is only set from the request's callbacks, and a
+  // response that arrives after the inputs change is dropped.
   useEffect(() => {
     if (!active) return;
-    void reload();
-  }, [active, reload]);
+    let cancelled = false;
+    apiRequest<T>(endpoint)
+      .then((res) => {
+        if (cancelled) return;
+        if (!res.ok) {
+          setError(res.data.message ?? 'Could not load data.');
+          return;
+        }
+        setData(res.data);
+        setError(null);
+      })
+      .catch(() => {
+        if (!cancelled) setError('Could not load data.');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [active, endpoint]);
 
   const post = useCallback(
     async (path: string, body: unknown): Promise<LiveResult> => {
