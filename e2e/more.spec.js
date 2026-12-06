@@ -7,9 +7,9 @@ test.describe('MorePage', () => {
     await page.goto('/more');
   });
 
-  test('profile settings gives explicit local feedback', async ({ page }) => {
+  test('profile settings opens the family page', async ({ page }) => {
     await page.getByRole('button', { name: /Profile Settings/i }).click();
-    await expect(page.getByText('Profile settings are managed by the family account owner.')).toBeVisible();
+    await expect(page).toHaveURL(/\/more\/family$/);
   });
 
   test('notifications gives explicit live-data feedback', async ({ page }) => {
@@ -17,10 +17,8 @@ test.describe('MorePage', () => {
     await expect(page.getByText('Notifications will appear after your family records live activity.')).toBeVisible();
   });
 
-  test('header settings and profile actions give local feedback', async ({ page }) => {
-    await page.getByRole('button', { name: 'More settings' }).click();
-    await expect(page.getByText('More settings will activate after live family settings are configured.')).toBeVisible();
-    await page.getByRole('button', { name: 'View Profile' }).click();
-    await expect(page.getByText('Family profile editing will activate after live family profile storage is configured.')).toBeVisible();
+  test('View Family opens the family page', async ({ page }) => {
+    await page.getByRole('button', { name: 'View Family' }).click();
+    await expect(page).toHaveURL(/\/more\/family$/);
   });
 });

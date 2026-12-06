@@ -67,9 +67,9 @@ export default function LockerRoomPage() {
                 <span className="inline-flex items-center rounded-full bg-white/25 px-3 py-0.5 text-[11px] font-extrabold uppercase tracking-wider">
                   Team Hub
                 </span>
-                <h2 className="text-2xl font-black leading-tight mt-1">
+                <p className="text-2xl font-black leading-tight mt-1">
                   {team?.name ?? 'Family Sports'}
-                </h2>
+                </p>
                 <p className="text-emerald-50 text-sm font-semibold">
                   Schedules, gear checklists, and team contacts.
                 </p>

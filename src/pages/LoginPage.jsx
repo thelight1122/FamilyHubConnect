@@ -140,7 +140,7 @@ export default function LoginPage() {
         </div>
 
         <p className="text-center mt-10 text-slate-500 font-medium text-sm">
-          Don't have an account? <button className="text-primary font-bold hover:underline" onClick={() => navigate(liveAuthEnabled ? (next ? `${paths.signup}?next=${encodeURIComponent(next)}` : paths.signup) : paths.onboardingSetup)}>Create Family Account</button>
+          Don't have an account? <button className="text-primary font-bold hover:underline" onClick={() => navigate(liveAuthEnabled && next ? `${paths.signup}?next=${encodeURIComponent(next)}` : paths.onboardingSetup)}>Create Family Account</button>
         </p>
       </div>
     </div>

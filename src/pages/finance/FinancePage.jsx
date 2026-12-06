@@ -6,6 +6,8 @@ import Toast from '../../components/Toast';
 import useToast from '../../hooks/useToast';
 import useFamilyCore from '../../hooks/useFamilyCore';
 import useAllowance, { formatMoney } from '../../hooks/useAllowance';
+import useAuth from '../../context/useAuth';
+import FamilyBankPage from './FamilyBankPage';
 
 const avatarColors = ['bg-blue-500', 'bg-rose-500', 'bg-amber-500', 'bg-emerald-500', 'bg-violet-500'];
 
@@ -17,6 +19,12 @@ const entryLabels = {
 };
 
 export default function FinancePage() {
+  const { apiAuthEnabled } = useAuth();
+  // The allowance wallet runs on the PHP API; Supabase keeps the Family Bank (ledger and loans).
+  return apiAuthEnabled ? <AllowanceWalletPage /> : <FamilyBankPage />;
+}
+
+function AllowanceWalletPage() {
   const { family, membership } = useFamilyCore();
   const { balances, entries, isLoading, error, reload, addEntry } = useAllowance();
   const [toast, showToast] = useToast();

@@ -261,7 +261,6 @@ export default function HealthPage() {
         </div>
       )}
 
-      <Toast message={toast} />
     </div>
   );
 }

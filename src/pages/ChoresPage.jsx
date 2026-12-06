@@ -181,16 +181,16 @@ export default function ChoresPage() {
               </div>
 
               {family && isAdult && (
-                <form className="mb-4 grid grid-cols-[1fr_76px_86px_auto] gap-2" onSubmit={handleAddChore}>
+                <form className="mb-4 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2 sm:grid-cols-[minmax(0,1fr)_76px_86px_auto]" onSubmit={handleAddChore}>
                   <input
-                    className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-primary"
+                    className="col-span-full min-w-0 sm:col-span-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-primary"
                     value={choreForm.title}
                     onChange={(event) => setChoreForm((prev) => ({ ...prev, title: event.target.value }))}
                     placeholder="New chore"
                     required
                   />
                   <input
-                    className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-primary"
+                    className="min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-primary"
                     type="number"
                     min="0"
                     value={choreForm.points}
@@ -199,7 +199,7 @@ export default function ChoresPage() {
                     title="Star points"
                   />
                   <input
-                    className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-primary"
+                    className="min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-primary"
                     type="number"
                     step="0.25"
                     min="0"
