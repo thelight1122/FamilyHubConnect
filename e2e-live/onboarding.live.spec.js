@@ -15,7 +15,8 @@ test('a new parent creates an account, a family, its constitution and invites th
   await page.getByPlaceholder('At least 8 characters').fill(NEW_PARENT.password);
   await page.getByPlaceholder('Enter family name').fill('Wizard Family');
   await page.getByPlaceholder('Family member name').fill('Alex');
-  await page.getByRole('button', { name: 'child', exact: true }).click();
+  await page.getByRole('button', { name: 'Child 13+', exact: true }).click();
+  await page.getByLabel(/confirm they are 13 or older/).check();
   await page.getByRole('button', { name: /Continue to Family Values/ }).click();
   await page.waitForURL(/onboarding\/values/);
 

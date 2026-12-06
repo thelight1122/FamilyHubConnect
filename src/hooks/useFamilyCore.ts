@@ -6,7 +6,7 @@ import type { Tables } from '../types/database';
 import { NOT_LIVE, failed, fromError, type LiveResult } from './liveResult';
 
 type Family = Pick<Tables<'families'>, 'id' | 'name' | 'created_by' | 'created_at'>;
-type Member = Pick<Tables<'family_members'>, 'family_id' | 'user_id' | 'role' | 'display_name' | 'created_at'> & {
+type Member = Pick<Tables<'family_members'>, 'family_id' | 'user_id' | 'role' | 'display_name' | 'created_at' | 'managed'> & {
   avatar_url?: string;
 };
 type Membership = Pick<Tables<'family_members'>, 'family_id' | 'role' | 'display_name'> & { families: Family | null };
@@ -122,7 +122,7 @@ export default function useFamilyCore() {
         await Promise.all([
           db
             .from('family_members')
-            .select('family_id, user_id, role, display_name, created_at')
+            .select('family_id, user_id, role, display_name, created_at, managed')
             .eq('family_id', family.id)
             .order('created_at', { ascending: true }),
           db

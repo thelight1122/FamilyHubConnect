@@ -38,7 +38,8 @@ async function signOut(page) {
 async function createInvite(page, name, role, email = '') {
   await page.goto('/more/family');
   await page.getByPlaceholder('Their name').fill(name);
-  await page.getByRole('radio', { name: role }).click();
+  await page.getByRole('radio', { name: role === 'child' ? 'Child 13+' : 'Adult', exact: true }).click();
+  if (role === 'child') await page.getByLabel(/confirm they are 13 or older/).check();
   if (email) await page.getByPlaceholder(/Their email/).fill(email);
   await page.getByRole('button', { name: 'Create invite' }).click();
   const code = (await page.getByTestId('invite-code').textContent()).trim();
@@ -75,6 +76,17 @@ test('parent creates the family, a reward and a child invite', async ({ page }) 
   await page.goto('/more');
   await expect(page.getByText('E2E Family', { exact: true })).toBeVisible();
   await expect(page.getByText('1 member', { exact: true })).toBeVisible();
+});
+
+test('parent adds a child under 13 as a managed profile with no login', async ({ page }) => {
+  await signIn(page, PARENT);
+  await page.goto('/more/family');
+  await page.getByPlaceholder('Their name').fill('Littlest');
+  await page.getByRole('radio', { name: 'Child under 13', exact: true }).click();
+  await expect(page.getByPlaceholder(/Their email/)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Add child profile' }).click();
+  await expect(page.getByText('Littlest', { exact: true })).toBeVisible();
+  await expect(page.getByText(/managed profile, no login/).first()).toBeVisible();
 });
 
 test('the child opens the invite link, signs in and joins', async ({ page }) => {

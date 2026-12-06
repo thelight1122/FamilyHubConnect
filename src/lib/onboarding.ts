@@ -2,11 +2,13 @@ import { runtimeConfig } from '../config/runtime';
 import { apiRequest } from './apiClient';
 import { supabase } from './supabase';
 import type { FamilyRole } from '../context/auth-context';
+import { addManagedChild } from '../hooks/useInvites';
 
 export interface OnboardingDraft {
   account?: { name?: string; email?: string };
   familyName?: string;
-  members?: { name: string; email: string; role: FamilyRole }[];
+  // role 'child' with under13 → managed profile (no login); otherwise child invites need confirmed13.
+  members?: { name: string; email: string; role: FamilyRole; under13?: boolean; confirmed13?: boolean }[];
   values?: string[];
   rules?: string[];
 }
@@ -18,7 +20,7 @@ export interface CreatedInvite {
 }
 
 export type FinishResult =
-  | { ok: true; familyName: string; invites: CreatedInvite[] }
+  | { ok: true; familyName: string; invites: CreatedInvite[]; profiles: string[] }
   | { ok: false; message: string; step: 'family' | 'constitution' | 'invites' };
 
 // Turns the wizard's draft into the live family. Safe to run again after a
@@ -56,10 +58,23 @@ export async function finishOnboarding(draft: OnboardingDraft, userId: string, f
     const existingInvitesRes = await apiRequest<{ invites?: { display_name: string; role: FamilyRole; code: string; accepted_at: string | null; revoked_at: string | null }[] }>('/api/family/invites');
     const pending = (existingInvitesRes.data.invites ?? []).filter((i) => !i.accepted_at && !i.revoked_at);
 
+    const coreAfter = await apiRequest<{ family?: { id: string } | null; members?: { display_name: string }[] }>('/api/family/core');
+    const apiFamilyId = coreAfter.data.family?.id;
+    const existingNames = new Set((coreAfter.data.members ?? []).map((m) => m.display_name));
+
     const invites: CreatedInvite[] = [];
+    const profiles: string[] = [];
     for (const member of draft.members ?? []) {
       const name = member.name.trim();
       if (!name) continue;
+      if (member.role === 'child' && member.under13) {
+        if (!existingNames.has(name)) {
+          const added = await addManagedChild(apiFamilyId, name, true, csrfToken);
+          if (!added.ok) return { ok: false, step: 'invites', message: `${name}: ${added.message}` };
+        }
+        profiles.push(name);
+        continue;
+      }
       const already = pending.find((p) => p.display_name === name);
       if (already) {
         invites.push({ name, role: already.role, code: already.code });
@@ -67,7 +82,7 @@ export async function finishOnboarding(draft: OnboardingDraft, userId: string, f
       }
       const invRes = await apiRequest<{ code: string }>('/api/family/invites', {
         method: 'POST',
-        body: { role: member.role, displayName: name, email: member.email.trim() },
+        body: { role: member.role, displayName: name, email: member.email.trim(), childIs13Plus: member.role === 'child' && member.confirmed13 === true },
         csrfToken,
       });
       if (!invRes.ok || !invRes.data.code) {
@@ -76,7 +91,7 @@ export async function finishOnboarding(draft: OnboardingDraft, userId: string, f
       invites.push({ name, role: member.role, code: invRes.data.code });
     }
 
-    return { ok: true, familyName, invites };
+    return { ok: true, familyName, invites, profiles };
   }
 
   if (!supabase) return { ok: false, step: 'family', message: 'Setup needs a live backend.' };
@@ -143,10 +158,22 @@ export async function finishOnboarding(draft: OnboardingDraft, userId: string, f
     .gt('expires_at', new Date().toISOString());
   if (inviteListError) return { ok: false, step: 'invites', message: inviteListError.message };
 
+  const { data: currentMembers } = await db.from('family_members').select('display_name').eq('family_id', familyId);
+  const existingNames = new Set((currentMembers ?? []).map((m) => m.display_name));
+
   const invites: CreatedInvite[] = [];
+  const profiles: string[] = [];
   for (const member of draft.members ?? []) {
     const name = member.name.trim();
     if (!name) continue;
+    if (member.role === 'child' && member.under13) {
+      if (!existingNames.has(name)) {
+        const added = await addManagedChild(familyId, name, false);
+        if (!added.ok) return { ok: false, step: 'invites', message: `${name}: ${added.message}` };
+      }
+      profiles.push(name);
+      continue;
+    }
     const already = pending?.find((p) => p.display_name === name);
     if (already) {
       invites.push({ name, role: already.role as FamilyRole, code: already.code });
@@ -157,10 +184,11 @@ export async function finishOnboarding(draft: OnboardingDraft, userId: string, f
       invite_role: member.role,
       invite_name: name,
       invite_email: member.email.trim() || undefined,
+      child_is_13_plus: member.role === 'child' && member.confirmed13 === true,
     });
     if (error) return { ok: false, step: 'invites', message: `${name}: ${error.message}` };
     invites.push({ name, role: member.role, code: data.code });
   }
 
-  return { ok: true, familyName, invites };
+  return { ok: true, familyName, invites, profiles };
 }

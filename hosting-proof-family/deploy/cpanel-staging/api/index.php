@@ -264,7 +264,8 @@ if (str_starts_with($path, '/api/auth/')) {
         );
         $stmt->execute([$email]);
         $user = $stmt->fetch();
-        if (!is_array($user) || !password_verify($password, (string)$user['password_hash'])) {
+        // Managed child profiles have no password and can never sign in.
+        if (!is_array($user) || $user['password_hash'] === null || !password_verify($password, (string)$user['password_hash'])) {
             fhc_json(401, ['ok' => false, 'message' => 'Invalid email or password.']);
         }
 
@@ -380,7 +381,7 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
         ];
 
         $membersStmt = $pdo->prepare(
-            "SELECT m.family_id, m.user_id, m.role, m.display_name, m.joined_at AS created_at, u.avatar_url
+            "SELECT m.family_id, m.user_id, m.role, m.display_name, m.managed, m.joined_at AS created_at, u.avatar_url
              FROM fhc_family_members m
              INNER JOIN fhc_users u ON u.id = m.user_id
              WHERE m.family_id = ? AND m.status = 'active'
@@ -389,6 +390,7 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
         $membersStmt->execute([$familyId]);
         $members = array_map(static function (array $r): array {
             $r['role'] = $r['role'] === 'child' ? 'child' : 'adult';
+            $r['managed'] = (bool)$r['managed'];
             return $r;
         }, $membersStmt->fetchAll());
 
@@ -541,6 +543,10 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
         if (!$isAdultRole((string)$m['role'])) fhc_json(403, ['ok' => false, 'message' => 'Only adults can create invites.']);
         $body = fhc_read_json_body();
         $role = ($body['role'] ?? '') === 'child' ? 'child' : 'adult';
+        $childIs13Plus = ($body['childIs13Plus'] ?? false) === true;
+        if ($role === 'child' && !$childIs13Plus) {
+            fhc_json(400, ['ok' => false, 'message' => 'Children under 13 cannot have their own login. Add them as a child profile instead.']);
+        }
         $displayName = trim((string)($body['displayName'] ?? ''));
         $email = strtolower(trim((string)($body['email'] ?? '')));
         $code = strtoupper(bin2hex(random_bytes(4)));
@@ -548,10 +554,38 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
         $id = bin2hex(random_bytes(16));
         $expiresAt = gmdate('Y-m-d H:i:s', time() + 7 * 86400);
         $pdo->prepare(
-            'INSERT INTO fhc_family_invites (id, family_id, created_by_user_id, code, code_hash, target_email, role, display_name, expires_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-        )->execute([$id, $m['family_id'], $userId, $code, $codeHash, $email !== '' ? $email : null, $role, $displayName, $expiresAt]);
+            'INSERT INTO fhc_family_invites (id, family_id, created_by_user_id, code, code_hash, target_email, role, display_name, expires_at, age_confirmed_13_plus)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        )->execute([$id, $m['family_id'], $userId, $code, $codeHash, $email !== '' ? $email : null, $role, $displayName, $expiresAt, $role === 'child' ? 1 : 0]);
         fhc_json(201, ['ok' => true, 'code' => $code]);
+    }
+
+    // An adult adds a child under 13 as a managed profile with no login.
+    if ($method === 'POST' && $path === '/api/family/children') {
+        fhc_require_csrf($session);
+        $m = $getActiveMembership();
+        if ($m === null) fhc_json(400, ['ok' => false, 'message' => 'Create a family first.']);
+        if (!$isAdultRole((string)$m['role'])) fhc_json(403, ['ok' => false, 'message' => 'Only adults can add a child profile.']);
+        $body = fhc_read_json_body();
+        $childName = trim((string)($body['displayName'] ?? ''));
+        if ($childName === '' || mb_strlen($childName) > 120) {
+            fhc_json(400, ['ok' => false, 'message' => 'Give the child a name (1 to 120 characters).']);
+        }
+        $childId = bin2hex(random_bytes(16));
+        $pdo->beginTransaction();
+        try {
+            $pdo->prepare(
+                "INSERT INTO fhc_users (id, email, password_hash, display_name, family_role) VALUES (?, NULL, NULL, ?, 'child')"
+            )->execute([$childId, $childName]);
+            $pdo->prepare(
+                "INSERT INTO fhc_family_members (family_id, user_id, role, display_name, status, managed) VALUES (?, ?, 'child', ?, 'active', 1)"
+            )->execute([$m['family_id'], $childId, $childName]);
+            $pdo->commit();
+        } catch (Throwable) {
+            $pdo->rollBack();
+            fhc_json(500, ['ok' => false, 'message' => 'Could not add the child profile.']);
+        }
+        fhc_json(201, ['ok' => true, 'id' => $childId]);
     }
 
     if ($method === 'POST' && preg_match('#^/api/family/invites/([a-f0-9]+)/revoke$#i', $path, $matches)) {
