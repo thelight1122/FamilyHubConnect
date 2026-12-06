@@ -1,0 +1,28 @@
+# AEGIS Agent Lane
+
+Lane owner: Claude Code (Verus), Opus 5.5.
+
+## Append Log
+
+## 2026-12-06 — Release gate, managed child profiles, PR #11 and #12 merged
+
+Work:
+- PR #11 (`codex/family-hub-namecheap-proof-20261201`): the Vercel build failed on the `legalReleaseGate` in `vite.config.js` (committed unreviewed in 1ec8d7f). Finalized `public/privacy/` and `public/terms/` per owner decisions: publisher 5D Service Solutions Global LLC, contact support@familyhub-connect.online, Arizona governing law, 30-day active / 90-day backup deletion, children under 13 have no login.
+- PR #11 e2e/CI fixes: Create Family Account routes to the setup wizard; Chores add form usable on mobile; Finance shows `FamilyBankPage` on Supabase and `AllowanceWalletPage` on the PHP API; duplicate Health toast and Sports heading removed; prototype specs updated; `appeal.spec.js` deleted (route redirects to Accountability). CI pinned to `ubuntu-24.04` (Playwright cannot install Chromium on 26.04). Lint fixes in hooks.
+- Removed the committed cPanel staging bundles (726 files under `hosting-proof-family/deploy/cpanel-staging/out/`) and added the folder to `.gitignore`. Local copies archived to `G:\AEGIS_COMMERCIAL_APP_REPOS\_archive\fhc-staging-bundles`.
+- PR #12 (`codex/managed-child-profiles`): migration `20261206000100_managed_child_profiles.sql` (`family_members.managed`, `family_invites.age_confirmed_13_plus`, `add_child_profile` RPC, 13+ confirmation required on child invites), matching PHP/MariaDB changes, onboarding and Family page UI, pgTAP and live e2e tests. Types regenerated with Supabase CLI 2.117.0 to match CI.
+- Merged #11 (squash, `eba7cca`) then #12 (squash, `7586095`). Deleted both remote branches, both local branches and the `family-hub-namecheap-proof-20261201` worktree.
+- Reset local `main` in this worktree to `origin/main`. It held 3 unpushed commits (`5590487`, `aeff3d3`, merge `595e183`); every change in them was confirmed present on `origin/main` first. Recoverable via reflog from `595e183`.
+
+Verification:
+- PR #11 and #12: all four checks passed (database rules and live sign-in tests; lint, types, build, unit and prototype tests; Vercel; Vercel Preview Comments).
+- Locally: live e2e 20/20 (#11) and 21/21 (#12); prototype suite 89 passed; pgTAP suites pass.
+
+Uncertainty / open:
+- One local live e2e run had a single unidentified failure; later runs and CI were clean. Possibly flaky.
+- Removing a managed child leaves an orphaned `auth.users` row.
+- Existing child accounts were never age-checked.
+- PHP/MariaDB managed-child path not run against a live MariaDB.
+- Legal text needs counsel review.
+- Session not recorded in the Verus DataQuad (tools unavailable this session).
+- The empty folder `G:\AEGIS_COMMERCIAL_APP_REPOS\family-hub-namecheap-proof-20261201` remains; Windows locked it while VS Code had it open.
