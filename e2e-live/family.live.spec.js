@@ -66,15 +66,15 @@ test('parent creates the family, a reward and a child invite', async ({ page }) 
   await page.getByRole('button', { name: 'Create Family' }).click();
   await expect(page.getByText('Family created')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Rewards Store' }).click();
-  await page.getByPlaceholder('New reward').fill('Movie night');
+  await page.getByRole('button', { name: 'Perks Store' }).click();
+  await page.getByPlaceholder('New perk').fill('Movie night');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(page.getByText('Reward added')).toBeVisible();
+  await expect(page.getByText('Perk added')).toBeVisible();
 
   kidCode = await createInvite(page, CHILD.name, 'child');
   await page.goto('/more');
   await expect(page.getByText('E2E Family', { exact: true })).toBeVisible();
-  await expect(page.getByText('1 members', { exact: true })).toBeVisible();
+  await expect(page.getByText('1 member', { exact: true })).toBeVisible();
 });
 
 test('the child opens the invite link, signs in and joins', async ({ page }) => {

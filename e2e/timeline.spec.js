@@ -8,7 +8,7 @@ test.describe('TimelinePage', () => {
   });
 
   test('page renders Family Timeline heading', async ({ page }) => {
-    await expect(page.getByText('Family Timeline')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Family Timeline', level: 2 })).toBeVisible();
   });
 
   test('"All" filter is active by default', async ({ page }) => {
