@@ -26,3 +26,15 @@ Uncertainty / open:
 - Legal text needs counsel review.
 - Session not recorded in the Verus DataQuad (tools unavailable this session).
 - The empty folder `G:\AEGIS_COMMERCIAL_APP_REPOS\family-hub-namecheap-proof-20261201` remains; Windows locked it while VS Code had it open.
+
+## 2026-12-07 — Managed child removal cleanup (Claude Code, Verus)
+
+Work:
+- Fixed the orphaned user row left when a managed child is removed: Supabase trigger + migration cleanup of existing orphans; PHP API hard-deletes managed children and their health data.
+
+Verification:
+- `supabase db reset --local` then `supabase test db` (CLI 2.117.0): 10 files, 197 tests pass, including 8 new.
+- Generated types unchanged (match `src/types/database.ts` ignoring line endings). `php -l` passes.
+
+Uncertainty / open:
+- PHP path not run against a live MariaDB. Live e2e not run locally; CI runs it.

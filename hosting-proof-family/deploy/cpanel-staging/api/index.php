@@ -645,6 +645,38 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
         if ($m === null || !$isAdultRole((string)$m['role'])) fhc_json(403, ['ok' => false, 'message' => 'Forbidden.']);
         $targetUserId = $matches[1];
         if ($targetUserId === $userId) fhc_json(400, ['ok' => false, 'message' => 'You cannot remove yourself.']);
+
+        // A managed child (under 13, no login) exists only inside this family:
+        // delete the profile and its data instead of leaving an fhc_users row behind.
+        $managedStmt = $pdo->prepare(
+            "SELECT 1 FROM fhc_family_members m
+             INNER JOIN fhc_users u ON u.id = m.user_id
+             WHERE m.family_id = ? AND m.user_id = ? AND m.managed = 1
+               AND u.email IS NULL AND u.password_hash IS NULL
+               AND NOT EXISTS (SELECT 1 FROM fhc_family_members o WHERE o.user_id = m.user_id AND o.family_id <> m.family_id)"
+        );
+        $managedStmt->execute([$m['family_id'], $targetUserId]);
+        if ($managedStmt->fetchColumn()) {
+            $pdo->beginTransaction();
+            try {
+                foreach ([
+                    "DELETE FROM fhc_health_logs WHERE family_id = ? AND member_id = ?",
+                    "DELETE FROM fhc_medications WHERE family_id = ? AND member_id = ?",
+                    "UPDATE fhc_chores SET assigned_to = NULL WHERE family_id = ? AND assigned_to = ?",
+                    "DELETE FROM fhc_family_members WHERE family_id = ? AND user_id = ?",
+                ] as $sql) {
+                    $pdo->prepare($sql)->execute([$m['family_id'], $targetUserId]);
+                }
+                // Ledger entries, sessions and locations cascade from fhc_users.
+                $pdo->prepare("DELETE FROM fhc_users WHERE id = ?")->execute([$targetUserId]);
+                $pdo->commit();
+                fhc_json(200, ['ok' => true, 'deleted' => true]);
+            } catch (Throwable) {
+                $pdo->rollBack();
+                // Fall through to the soft removal below so the member is still removed.
+            }
+        }
+
         $pdo->prepare("UPDATE fhc_family_members SET status = 'removed', removed_at = UTC_TIMESTAMP() WHERE family_id = ? AND user_id = ?")
             ->execute([$m['family_id'], $targetUserId]);
         fhc_json(200, ['ok' => true]);
