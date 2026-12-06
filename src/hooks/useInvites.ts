@@ -65,7 +65,8 @@ export default function useInvites(familyId: string | undefined) {
       .then(({ data, error }) => ({ data: data ?? [], error }))
   );
 
-  const createInvite = async (details: { role: FamilyRole; displayName: string; email: string }): Promise<LiveResult & { code?: string }> => {
+  // Child invites (own login) are only for children 13+, confirmed by the adult.
+  const createInvite = async (details: { role: FamilyRole; displayName: string; email: string; childIs13Plus?: boolean }): Promise<LiveResult & { code?: string }> => {
     if (!familyId) return failed('Create a family first.');
     if (apiAuthEnabled) {
       const { ok, data } = await apiRequest<{ code: string }>('/api/family/invites', {
@@ -83,11 +84,14 @@ export default function useInvites(familyId: string | undefined) {
       invite_role: details.role,
       invite_name: details.displayName,
       invite_email: details.email.trim() || undefined,
+      child_is_13_plus: details.role === 'child' && details.childIs13Plus === true,
     });
     if (error) return failed(error.message);
     await query.reload();
     return { ok: true, code: data.code };
   };
+
+  const addChildProfile = (displayName: string) => addManagedChild(familyId, displayName, apiAuthEnabled, csrfToken);
 
   if (apiAuthEnabled) {
     return {
@@ -95,6 +99,7 @@ export default function useInvites(familyId: string | undefined) {
       live: Boolean(familyId),
       error: apiError,
       createInvite,
+      addChildProfile,
       revokeInvite: async (id: string): Promise<LiveResult> => {
         const { ok, data } = await apiRequest(`/api/family/invites/${id}/revoke`, { method: 'POST', csrfToken });
         if (!ok) return failed(data.message ?? 'Could not revoke invite.');
@@ -114,9 +119,35 @@ export default function useInvites(familyId: string | undefined) {
     live: query.live,
     error: query.error,
     createInvite,
+    addChildProfile,
     revokeInvite: (id: string) => query.write((db) => db.from('family_invites').update({ revoked_at: new Date().toISOString() }).eq('id', id)),
     removeMember: (userId: string) => query.write((db, fid) => db.from('family_members').delete().eq('family_id', fid).eq('user_id', userId)),
   };
+}
+
+// A child under 13 has no login: an adult adds them as a managed profile.
+export async function addManagedChild(
+  familyId: string | undefined,
+  displayName: string,
+  apiMode: boolean,
+  csrfToken?: string | null
+): Promise<LiveResult & { id?: string }> {
+  if (!familyId) return failed('Create a family first.');
+  const name = displayName.trim();
+  if (!name) return failed('Give the child a name.');
+  if (apiMode) {
+    const { ok, data } = await apiRequest<{ id: string }>('/api/family/children', {
+      method: 'POST',
+      body: { displayName: name },
+      csrfToken,
+    });
+    if (!ok) return failed(data.message ?? 'Could not add the child profile.');
+    return { ok: true, id: data.id };
+  }
+  if (!supabase) return failed('Adding a child needs a live backend.');
+  const { data, error } = await supabase.rpc('add_child_profile', { target_family_id: familyId, child_name: name });
+  if (error) return failed(error.message);
+  return { ok: true, id: data };
 }
 
 // Accepting doesn't need a family yet, so it lives outside the hook.

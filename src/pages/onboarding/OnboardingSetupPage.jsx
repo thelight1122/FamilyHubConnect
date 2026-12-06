@@ -9,7 +9,17 @@ const blankMember = () => ({
   name: '',
   email: '',
   role: 'adult',
+  under13: false,
+  confirmed13: false,
 });
+
+// What each choice means for the backend (see src/lib/onboarding.ts).
+const MEMBER_KINDS = [
+  { key: 'adult', label: 'Adult', patch: { role: 'adult', under13: false } },
+  { key: 'teen', label: 'Child 13+', patch: { role: 'child', under13: false } },
+  { key: 'young', label: 'Child under 13', patch: { role: 'child', under13: true } },
+];
+const kindOf = (member) => (member.role !== 'child' ? 'adult' : member.under13 ? 'young' : 'teen');
 
 export default function OnboardingSetupPage() {
   const navigate = useNavigate();
@@ -30,7 +40,7 @@ export default function OnboardingSetupPage() {
 
   const canContinue = useMemo(() => {
     const accountReady = signedIn || (account.name.trim() && account.email.trim() && (!needsAccount || password.length >= 8));
-    const membersReady = members.every((member) => member.name.trim());
+    const membersReady = members.every((member) => member.name.trim() && (kindOf(member) !== 'teen' || member.confirmed13));
     return Boolean(accountReady && familyName.trim() && membersReady);
   }, [account, familyName, members, needsAccount, password, signedIn]);
 
@@ -57,6 +67,8 @@ export default function OnboardingSetupPage() {
         name: member.name.trim(),
         email: member.email.trim(),
         role: member.role,
+        under13: member.role === 'child' && Boolean(member.under13),
+        confirmed13: member.role === 'child' && !member.under13 && Boolean(member.confirmed13),
       })),
     });
 
@@ -211,21 +223,35 @@ export default function OnboardingSetupPage() {
                       placeholder="Optional invite email"
                     />
                   </label>
-                  <div className="grid grid-cols-2 gap-2">
-                    {['adult', 'child'].map((role) => (
+                  <div className="grid grid-cols-3 gap-2">
+                    {MEMBER_KINDS.map(({ key, label, patch }) => (
                       <button
-                        key={role}
-                        onClick={() => updateMember(member.id, { role })}
-                        className={`rounded-xl border px-3 py-2 text-sm font-black capitalize transition-colors ${
-                          member.role === role
+                        key={key}
+                        onClick={() => updateMember(member.id, patch)}
+                        className={`rounded-xl border px-2 py-2 text-xs font-black transition-colors ${
+                          kindOf(member) === key
                             ? 'border-primary bg-primary text-white'
                             : 'border-slate-200 bg-slate-50 text-slate-500 dark:border-slate-700 dark:bg-slate-900'
                         }`}
                       >
-                        {role}
+                        {label}
                       </button>
                     ))}
                   </div>
+                  {kindOf(member) === 'young' && (
+                    <p className="text-xs text-slate-500">No login for children under 13: you&rsquo;ll manage their profile.</p>
+                  )}
+                  {kindOf(member) === 'teen' && (
+                    <label className="flex items-start gap-2 text-xs font-semibold text-slate-600">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(member.confirmed13)}
+                        onChange={(event) => updateMember(member.id, { confirmed13: event.target.checked })}
+                        className="mt-0.5"
+                      />
+                      I am their parent or guardian and confirm they are 13 or older.
+                    </label>
+                  )}
                 </div>
               </article>
             ))}

@@ -381,6 +381,7 @@ export type Database = {
         Row: {
           accepted_at: string | null
           accepted_by: string | null
+          age_confirmed_13_plus: boolean
           code: string
           created_at: string
           created_by: string | null
@@ -395,6 +396,7 @@ export type Database = {
         Insert: {
           accepted_at?: string | null
           accepted_by?: string | null
+          age_confirmed_13_plus?: boolean
           code: string
           created_at?: string
           created_by?: string | null
@@ -409,6 +411,7 @@ export type Database = {
         Update: {
           accepted_at?: string | null
           accepted_by?: string | null
+          age_confirmed_13_plus?: boolean
           code?: string
           created_at?: string
           created_by?: string | null
@@ -434,6 +437,7 @@ export type Database = {
         Row: {
           created_at: string
           display_name: string
+          managed: boolean
           family_id: string
           role: string
           user_id: string
@@ -441,6 +445,7 @@ export type Database = {
         Insert: {
           created_at?: string
           display_name: string
+          managed?: boolean
           family_id: string
           role: string
           user_id: string
@@ -448,6 +453,7 @@ export type Database = {
         Update: {
           created_at?: string
           display_name?: string
+          managed?: boolean
           family_id?: string
           role?: string
           user_id?: string
@@ -1355,6 +1361,7 @@ export type Database = {
       }
     }
     Functions: {
+      add_child_profile: { Args: { child_name: string; target_family_id: string }; Returns: string }
       accept_family_invite: { Args: { invite_code: string }; Returns: Json }
       acknowledge_session_record: {
         Args: { personal_reflection: string; target_record_id: string }
@@ -1399,6 +1406,7 @@ export type Database = {
       }
       create_family_invite: {
         Args: {
+          child_is_13_plus?: boolean
           invite_email?: string
           invite_name: string
           invite_role: string
@@ -1407,6 +1415,7 @@ export type Database = {
         Returns: {
           accepted_at: string | null
           accepted_by: string | null
+          age_confirmed_13_plus: boolean
           code: string
           created_at: string
           created_by: string | null

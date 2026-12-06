@@ -216,6 +216,11 @@ function LiveFinish({ draft }) {
               {result.familyName} is set up, and its constitution starts with your values and rules.
               {result.invites.length ? ' Share each invite with the person it is for: every code works once and expires in 7 days.' : ''}
             </p>
+            {result.profiles?.length > 0 && (
+              <p className="rounded-2xl bg-slate-50 p-4 text-sm text-slate-600" data-testid="managed-profiles">
+                <strong>Child profiles added (no login):</strong> {result.profiles.join(', ')}
+              </p>
+            )}
             {result.invites.map((invite) => (
               <div key={invite.code} className="rounded-2xl border border-slate-100 p-4">
                 <p className="text-sm font-bold">{invite.name} <span className="text-xs font-medium capitalize text-slate-400">· {invite.role}</span></p>
@@ -233,7 +238,7 @@ function LiveFinish({ draft }) {
             <p className="text-sm text-slate-600"><strong>Values:</strong> {draft.values?.length ? draft.values.join(', ') : 'none chosen'}</p>
             <p className="text-sm text-slate-600"><strong>Rules:</strong> {draft.rules?.length ? draft.rules.join('; ') : 'none chosen'}</p>
             <p className="text-sm text-slate-600">
-              <strong>Invites for:</strong> {draft.members?.filter((m) => m.name).map((m) => `${m.name} (${m.role})`).join(', ') || 'no one yet'}
+              <strong>Invites for:</strong> {draft.members?.filter((m) => m.name).map((m) => `${m.name} (${m.role === 'child' ? (m.under13 ? 'child under 13, profile only' : 'child 13+') : m.role})`).join(', ') || 'no one yet'}
             </p>
             {result && !result.ok && <p className="text-sm font-semibold text-rose-600" role="alert">{result.message} Nothing is lost: try again.</p>}
           </section>

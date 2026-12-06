@@ -27,14 +27,14 @@ grant all on codes to authenticated;
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000a', 'parent@test.local');
 
 select lives_ok(
-  $$ insert into codes select 'kid', code from public.create_family_invite('10000000-0000-0000-0000-000000000001', 'child', 'Kid') $$,
+  $$ insert into codes select 'kid', code from public.create_family_invite('10000000-0000-0000-0000-000000000001', 'child', 'Kid', null, true) $$,
   'an adult creates an invite');
 select matches((select code from codes where label = 'kid'), '^[A-HJ-NP-Z2-9]{10}$', 'codes are 10 unambiguous characters');
 select lives_ok(
   $$ insert into codes select 'alex', code from public.create_family_invite('10000000-0000-0000-0000-000000000001', 'adult', 'Alex', 'Alex@Test.local') $$,
   'an adult creates an invite locked to one email');
 select lives_ok(
-  $$ insert into codes select 'revoked', code from public.create_family_invite('10000000-0000-0000-0000-000000000001', 'child', 'Later') $$,
+  $$ insert into codes select 'revoked', code from public.create_family_invite('10000000-0000-0000-0000-000000000001', 'child', 'Later', null, true) $$,
   'a third invite, to revoke');
 select lives_ok(
   $$ update public.family_invites set revoked_at = now() where code = (select code from codes where label = 'revoked') $$,
@@ -79,7 +79,7 @@ select is(
 
 -- One family per person.
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000a', 'parent@test.local');
-insert into codes select 'second', code from public.create_family_invite('10000000-0000-0000-0000-000000000001', 'child', 'Twice');
+insert into codes select 'second', code from public.create_family_invite('10000000-0000-0000-0000-000000000001', 'child', 'Twice', null, true);
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000b', 'kid@test.local');
 select alike(
   (select public.accept_family_invite((select code from codes where label = 'second')) ->> 'message'), '%already in a family%',

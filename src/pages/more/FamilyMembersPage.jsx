@@ -16,13 +16,20 @@ const STATE_CLASS = {
 };
 
 // Everyone sees who is in the family; adults also invite and remove people.
+const MEMBER_KINDS = [
+  { kind: 'adult', label: 'Adult' },
+  { kind: 'teen', label: 'Child 13+' },
+  { kind: 'young', label: 'Child under 13' },
+];
+
 export default function FamilyMembersPage() {
   const [toast, showToast] = useToast();
   const { currentUser } = useAuth();
   const { family, membership, members, canUseLiveData, reload } = useFamilyCore();
   const isAdult = membership?.role === 'adult';
   const invites = useInvites(isAdult ? family?.id : undefined);
-  const [form, setForm] = useState({ displayName: '', role: 'child', email: '' });
+  // kind: 'adult' | 'teen' (child 13+, own login) | 'young' (child under 13, managed profile, no login)
+  const [form, setForm] = useState({ displayName: '', kind: 'adult', email: '', confirmed13: false });
   const [latestCode, setLatestCode] = useState(null);
 
   const share = async (code, name) => {
@@ -45,13 +52,30 @@ export default function FamilyMembersPage() {
 
   const create = async (event) => {
     event.preventDefault();
-    const outcome = await invites.createInvite(form);
+    if (form.kind === 'young') {
+      const added = await invites.addChildProfile(form.displayName);
+      if (!added.ok) {
+        showToast(added.message);
+        return;
+      }
+      setLatestCode(null);
+      setForm({ displayName: '', kind: 'adult', email: '', confirmed13: false });
+      showToast(`${form.displayName.trim()} added`);
+      reload();
+      return;
+    }
+    const outcome = await invites.createInvite({
+      role: form.kind === 'teen' ? 'child' : 'adult',
+      displayName: form.displayName,
+      email: form.email,
+      childIs13Plus: form.kind === 'teen' && form.confirmed13,
+    });
     if (!outcome.ok) {
       showToast(outcome.message);
       return;
     }
     setLatestCode({ code: outcome.code, name: form.displayName });
-    setForm({ displayName: '', role: 'child', email: '' });
+    setForm({ displayName: '', kind: 'adult', email: '', confirmed13: false });
     showToast('Invite created');
   };
 
@@ -87,7 +111,10 @@ export default function FamilyMembersPage() {
                         {member.display_name}
                         {member.user_id === currentUser?.id && <span className="ml-1 text-xs font-medium text-slate-400">(you)</span>}
                       </p>
-                      <p className="text-xs capitalize text-slate-500">{member.role}</p>
+                      <p className="text-xs capitalize text-slate-500">
+                        {member.role}
+                        {member.managed && <span className="normal-case"> · managed profile, no login</span>}
+                      </p>
                     </div>
                     {isAdult && member.user_id !== currentUser?.id && (
                       <button onClick={() => remove(member)} className="rounded-lg px-2 py-1 text-xs font-bold text-rose-600 hover:bg-rose-50">
@@ -101,31 +128,51 @@ export default function FamilyMembersPage() {
 
             {isAdult && (
               <section className="space-y-3">
-                <h2 className="text-lg font-bold">Invite someone</h2>
-                <form onSubmit={create} className="space-y-2 rounded-xl border border-slate-100 p-3" aria-label="Invite someone">
+                <h2 className="text-lg font-bold">Add someone</h2>
+                <form onSubmit={create} className="space-y-2 rounded-xl border border-slate-100 p-3" aria-label="Add someone">
                   <input value={form.displayName} onChange={(e) => setForm((f) => ({ ...f, displayName: e.target.value }))} placeholder="Their name" required className={inputClass} />
                   <div className="flex gap-2" role="radiogroup" aria-label="Role">
-                    {['child', 'adult'].map((role) => (
+                    {MEMBER_KINDS.map(({ kind, label }) => (
                       <button
-                        key={role}
+                        key={kind}
                         type="button"
                         role="radio"
-                        aria-checked={form.role === role}
-                        onClick={() => setForm((f) => ({ ...f, role }))}
-                        className={`flex-1 rounded-lg border py-2 text-sm font-bold capitalize ${form.role === role ? 'border-primary bg-primary text-white' : 'border-slate-200 text-slate-600'}`}
+                        aria-checked={form.kind === kind}
+                        onClick={() => setForm((f) => ({ ...f, kind }))}
+                        className={`flex-1 rounded-lg border py-2 text-sm font-bold ${form.kind === kind ? 'border-primary bg-primary text-white' : 'border-slate-200 text-slate-600'}`}
                       >
-                        {role}
+                        {label}
                       </button>
                     ))}
                   </div>
-                  <input
-                    type="email"
-                    value={form.email}
-                    onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-                    placeholder="Their email (optional: only this email can use it)"
-                    className={inputClass}
-                  />
-                  <button type="submit" className="w-full rounded-xl bg-primary py-2.5 text-sm font-bold text-white">Create invite</button>
+                  {form.kind === 'young' ? (
+                    <p className="text-xs text-slate-500">
+                      Children under 13 don&rsquo;t get their own login. You manage their profile; chores, allowance and records can still be kept for them.
+                    </p>
+                  ) : (
+                    <input
+                      type="email"
+                      value={form.email}
+                      onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+                      placeholder="Their email (optional: only this email can use it)"
+                      className={inputClass}
+                    />
+                  )}
+                  {form.kind === 'teen' && (
+                    <label className="flex items-start gap-2 text-xs font-semibold text-slate-600">
+                      <input
+                        type="checkbox"
+                        checked={form.confirmed13}
+                        onChange={(e) => setForm((f) => ({ ...f, confirmed13: e.target.checked }))}
+                        required
+                        className="mt-0.5"
+                      />
+                      I am their parent or guardian and confirm they are 13 or older.
+                    </label>
+                  )}
+                  <button type="submit" className="w-full rounded-xl bg-primary py-2.5 text-sm font-bold text-white">
+                    {form.kind === 'young' ? 'Add child profile' : 'Create invite'}
+                  </button>
                 </form>
 
                 {latestCode && (

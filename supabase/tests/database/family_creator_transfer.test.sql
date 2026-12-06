@@ -26,8 +26,8 @@ insert into public.chores (id, family_id, title, points) values
   ('41000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001', 'Transfer chore', 5);
 insert into public.rewards (id, family_id, title, points) values
   ('42000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001', 'Transfer reward', 10);
-insert into public.family_invites (id, family_id, code, role, display_name) values
-  ('43000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001', 'QWERTY2345', 'child', 'Pending');
+insert into public.family_invites (id, family_id, code, role, display_name, age_confirmed_13_plus) values
+  ('43000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001', 'QWERTY2345', 'child', 'Pending', true);
 
 create or replace function pg_temp.act_as(uid uuid) returns void language sql as $$
   select set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true),
@@ -85,7 +85,7 @@ select throws_ok(
   'a removed creator cannot rejoin the family');
 
 select throws_ok(
-  $$ select public.create_family_invite('40000000-0000-0000-0000-000000000001', 'child', 'Again') $$,
+  $$ select public.create_family_invite('40000000-0000-0000-0000-000000000001', 'child', 'Again', null, true) $$,
   '42501', null,
   'a removed creator cannot create invites');
 

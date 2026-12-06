@@ -23,8 +23,8 @@ insert into public.chores (id, family_id, title, points) values
   ('31000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 'Private chore', 5);
 insert into public.rewards (id, family_id, title, points) values
   ('32000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 'Private reward', 10);
-insert into public.family_invites (id, family_id, code, role, display_name) values
-  ('33000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 'XQ7KMN4T9R', 'child', 'Pending');
+insert into public.family_invites (id, family_id, code, role, display_name, age_confirmed_13_plus) values
+  ('33000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 'XQ7KMN4T9R', 'child', 'Pending', true);
 
 create or replace function pg_temp.act_as(uid uuid) returns void language sql as $$
   select set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true),
@@ -102,7 +102,7 @@ select is_empty(
   'an outsider cannot revoke a family invite');
 
 select throws_ok(
-  $$ select public.create_family_invite('30000000-0000-0000-0000-000000000001', 'child', 'Intruder') $$,
+  $$ select public.create_family_invite('30000000-0000-0000-0000-000000000001', 'child', 'Intruder', null, true) $$,
   '42501', null,
   'an outsider cannot create a family invite');
 
