@@ -8,7 +8,7 @@ import { acceptInvite } from '../hooks/useInvites';
 export default function JoinPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { authReady, isLoggedIn, currentUser, setFamilyRole, supabaseAuthEnabled } = useAuth();
+  const { authReady, isLoggedIn, currentUser, setFamilyRole, liveAuthEnabled } = useAuth();
   const [code, setCode] = useState(searchParams.get('code') ?? '');
   const [message, setMessage] = useState(null);
   const [joined, setJoined] = useState(null);
@@ -41,8 +41,8 @@ export default function JoinPage() {
           <h1 className="text-3xl font-black tracking-tight text-slate-900">Join your family</h1>
         </div>
 
-        {!supabaseAuthEnabled ? (
-          <p className="rounded-2xl bg-amber-50 p-4 text-sm font-semibold text-amber-800">Invites need a live Supabase project. This is the prototype.</p>
+        {!liveAuthEnabled ? (
+          <p className="rounded-2xl bg-amber-50 p-4 text-sm font-semibold text-amber-800">Invites need a live backend. This is the prototype.</p>
         ) : joined ? (
           <div className="rounded-2xl bg-white p-6 text-center shadow-sm" role="status">
             <span className="material-symbols-outlined text-4xl text-emerald-500">check_circle</span>

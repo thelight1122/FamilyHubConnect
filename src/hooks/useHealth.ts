@@ -1,4 +1,6 @@
 import useLiveQuery, { combine } from './useLiveQuery';
+import { useApiModule } from './useApiModule';
+import type { Tables } from '../types/database';
 
 export const HEALTH_EVENT_TYPES = ['Illness', 'Injury', 'Doctor Visit', 'Medication Change', 'Other'] as const;
 export type HealthEventType = (typeof HEALTH_EVENT_TYPES)[number];
@@ -6,7 +8,12 @@ export type HealthEventType = (typeof HEALTH_EVENT_TYPES)[number];
 // The database returns only what this person may see: their own records,
 // plus the children's if they are an adult.
 export default function useHealth(familyId: string | undefined) {
-  const query = useLiveQuery(familyId, { logs: [], medications: [] }, async (db, fid) =>
+  const api = useApiModule<{ logs: (Tables<'health_logs'> & { event_type?: string })[]; medications: Tables<'medications'>[] }>(
+    '/api/family/health',
+    { logs: [], medications: [] },
+    Boolean(familyId)
+  );
+  const query = useLiveQuery(api.active ? undefined : familyId, { logs: [], medications: [] }, async (db, fid) =>
     combine({
       logs: await db
         .from('health_logs')
@@ -22,6 +29,19 @@ export default function useHealth(familyId: string | undefined) {
         .order('name'),
     })
   );
+
+  if (api.active) {
+    return {
+      logs: (api.data.logs ?? []).map((l) => ({ ...l, kind: l.event_type ?? l.kind })),
+      medications: api.data.medications ?? [],
+      live: true,
+      error: api.error,
+      logEvent: (memberId: string, kind: HealthEventType, note: string) =>
+        api.post('/api/family/health/log', { memberId, eventType: kind, note }),
+      addMedication: (memberId: string, name: string, dose: string, schedule: string) =>
+        api.post('/api/family/health/medication', { memberId, name, dose, schedule }),
+    };
+  }
 
   return {
     ...query.data,

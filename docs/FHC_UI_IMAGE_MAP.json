@@ -1,0 +1,165 @@
+{
+  "version": 1,
+  "status": "assets-ready-not-mounted",
+  "basePath": "/illustrations/family-hub/",
+  "mappings": [
+    {
+      "sections": [
+        "Access",
+        "Setup",
+        "Invites"
+      ],
+      "routes": [
+        "/login",
+        "/signup",
+        "/join",
+        "/invite",
+        "/onboarding/setup",
+        "/onboarding/invite"
+      ],
+      "asset": "family-planning"
+    },
+    {
+      "sections": [
+        "Password recovery",
+        "Transparency",
+        "Assistant shell"
+      ],
+      "routes": [
+        "/forgot-password",
+        "/reset-password",
+        "/more/transparency",
+        "/more/assistant"
+      ],
+      "asset": "quiet-home"
+    },
+    {
+      "sections": [
+        "Adult HQ",
+        "Child Home",
+        "More directory",
+        "Family members"
+      ],
+      "routes": [
+        "/adult/dashboard",
+        "/child/dashboard",
+        "/more",
+        "/more/family"
+      ],
+      "asset": "family-planning"
+    },
+    {
+      "sections": [
+        "Chores",
+        "Rewards"
+      ],
+      "routes": [
+        "/chores"
+      ],
+      "asset": "shared-chores"
+    },
+    {
+      "sections": [
+        "Finance learning",
+        "Loans",
+        "Confirmation",
+        "Market prototype"
+      ],
+      "routes": [
+        "/finance",
+        "/finance/loan",
+        "/finance/loan/confirmation",
+        "/finance/market"
+      ],
+      "asset": "finance-learning"
+    },
+    {
+      "sections": [
+        "Values",
+        "Household parameters",
+        "Constitution",
+        "Governance",
+        "Accountability"
+      ],
+      "routes": [
+        "/onboarding/values",
+        "/onboarding/rules",
+        "/more/constitution",
+        "/more/governance",
+        "/more/court"
+      ],
+      "asset": "family-listening"
+    },
+    {
+      "sections": [
+        "Timeline"
+      ],
+      "routes": [
+        "/more/timeline"
+      ],
+      "asset": "family-memories"
+    },
+    {
+      "sections": [
+        "Creator Studio"
+      ],
+      "routes": [
+        "/more/creator"
+      ],
+      "asset": "creator-studio"
+    },
+    {
+      "sections": [
+        "Sports",
+        "Team Chat"
+      ],
+      "routes": [
+        "/sports",
+        "/sports/chat"
+      ],
+      "asset": "sports-team"
+    },
+    {
+      "sections": [
+        "Pets"
+      ],
+      "routes": [
+        "/more/pets"
+      ],
+      "asset": "pet-care"
+    },
+    {
+      "sections": [
+        "Health and care"
+      ],
+      "routes": [
+        "/more/health"
+      ],
+      "asset": "family-care"
+    },
+    {
+      "sections": [
+        "Vehicle maintenance"
+      ],
+      "routes": [
+        "/adult/maintenance"
+      ],
+      "asset": "maintenance"
+    }
+  ],
+  "redirects": {
+    "/dashboard": "role-specific dashboard",
+    "/more/appeal": "/more/court",
+    "/more/appeal/review": "/more/court",
+    "/more/appeal/negotiation": "/more/court",
+    "/more/appeal/resolution": "/more/court"
+  },
+  "unrouted": [
+    "digital-desk",
+    "calendar-reminders",
+    "family-messages",
+    "home-maintenance",
+    "subscription-minder"
+  ],
+  "avatarStudio": "New profile panel, renderer/catalog and persistence adapters pending"
+}

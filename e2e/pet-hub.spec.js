@@ -8,7 +8,7 @@ test.describe('PetHubPage', () => {
   });
 
   test('page renders Pet Hub heading', async ({ page }) => {
-    await expect(page.getByText('Pet Hub')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Pet Hub', level: 2 })).toBeVisible();
   });
 
   test('shows empty walks state when no walks recorded', async ({ page }) => {

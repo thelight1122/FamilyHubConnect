@@ -32,3 +32,6 @@ dist-live
 # Per-machine Claude Code settings
 .claude/settings.local.json
 .vercel
+
+# Generated cPanel staging bundles
+hosting-proof-family/deploy/cpanel-staging/out/

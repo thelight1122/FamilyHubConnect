@@ -19,6 +19,8 @@ export const paths = {
   sports: '/sports',
   sportsChat: '/sports/chat',
   more: '/more',
+  moreMap: '/more/map',
+  moreAvatar: '/more/avatar',
   moreAssistant: '/more/assistant',
   moreConstitution: '/more/constitution',
   moreTimeline: '/more/timeline',

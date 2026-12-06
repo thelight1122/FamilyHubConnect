@@ -1,31 +1,37 @@
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { paths } from '../config/paths';
+import Icon3D from './Icon3D';
 
-export default function BottomNav({ tabs = [] }) {
-  const navigate = useNavigate();
+export default function BottomNav({ tabs }) {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
 
   return (
-    <nav className="glass-nav max-w-md mx-auto px-4 pb-8 pt-3">
-      <div className="flex justify-around items-center w-full">
+    <nav
+      aria-label="Mobile navigation"
+      className="fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-xl border-t-2 border-amber-100 px-3 pt-2 pb-3 shadow-lifted"
+    >
+      <div className="max-w-md mx-auto grid grid-cols-4 gap-2">
         {tabs.map((tab) => {
-          const active = pathname.startsWith(tab.match) || (pathname === '/' && tab.match === '/dashboard');
+          const active = pathname === tab.match || (tab.match === paths.more && pathname.startsWith('/more/') && pathname !== paths.moreMap);
           return (
             <button
-              key={tab.label}
+              key={tab.path}
+              type="button"
               onClick={() => navigate(tab.path)}
-              className={`flex flex-col items-center gap-1.5 transition-all relative active:scale-90 ${
-                active ? 'text-primary' : 'text-slate-400 hover:text-slate-600'
+              className={`group flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl transition-all duration-200 ${
+                active
+                  ? `${tab.soft ?? 'bg-blue-50'} ${tab.text ?? 'text-primary'} -translate-y-1`
+                  : 'text-slate-400 hover:text-slate-700'
               }`}
             >
-              <div className={`relative flex items-center justify-center size-10 rounded-2xl transition-all ${active ? 'bg-primary/10 shadow-sm' : ''}`}>
-                <span className={`material-symbols-outlined text-[26px] ${active ? 'filled-icon' : 'font-light'}`}>{tab.icon}</span>
-                {tab.badge > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] bg-red-500 text-white text-[10px] font-black rounded-full flex items-center justify-center px-0.5 leading-none border-2 border-white dark:border-slate-900 shadow-sm">
-                    {tab.badge}
-                  </span>
-                )}
-              </div>
-              <span className={`text-[10px] font-bold tracking-wider uppercase ${active ? 'opacity-100' : 'opacity-40'}`}>{tab.label}</span>
+              <Icon3D
+                name={tab.icon3d ?? 'more'}
+                fallbackIcon={tab.icon}
+                sizeClass="size-9"
+                className={active ? 'scale-105' : 'opacity-80'}
+              />
+              <span className="text-[11px] font-extrabold mt-1 tracking-tight">{tab.label}</span>
             </button>
           );
         })}

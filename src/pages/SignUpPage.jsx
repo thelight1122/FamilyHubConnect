@@ -11,7 +11,8 @@ export default function SignUpPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const next = searchParams.get('next')?.startsWith('/') ? searchParams.get('next') : null;
-  const { signUp, supabaseAuthEnabled } = useAuth();
+  const { signUp, apiAuthEnabled, supabaseAuthEnabled } = useAuth();
+  const liveAuthEnabled = apiAuthEnabled || supabaseAuthEnabled;
   const [form, setForm] = useState({ displayName: '', email: '', password: '' });
   const [message, setMessage] = useState(null);
   const [confirmSent, setConfirmSent] = useState(false);
@@ -49,9 +50,9 @@ export default function SignUpPage() {
   return (
     <div className="bg-mesh-gradient min-h-screen flex items-center justify-center p-6 font-display">
       <div className="max-w-[440px] w-full">
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center size-16 bg-white shadow-lifted rounded-[1.5rem] mb-4">
-            <span className="material-symbols-outlined text-primary text-3xl">person_add</span>
+        <div className="text-center mb-6">
+          <div className="mx-auto max-w-[220px] rounded-3xl overflow-hidden shadow-lifted border-2 border-white/80 mb-4 animate-pixar-float">
+            <img src="/icons/family-hub-logo.jpg" alt="Family Hub Connect" className="w-full h-auto block" />
           </div>
           <h1 className="text-3xl font-black tracking-tight text-slate-900">Create your account</h1>
           <p className="mt-2 text-sm font-medium text-slate-500">
@@ -59,9 +60,9 @@ export default function SignUpPage() {
           </p>
         </div>
 
-        {!supabaseAuthEnabled ? (
+        {!liveAuthEnabled ? (
           <p className="rounded-2xl bg-amber-50 p-4 text-sm font-semibold text-amber-800">
-            Accounts need a live Supabase project. This is the prototype.
+            Accounts need a live authentication backend. This is the prototype.
           </p>
         ) : confirmSent ? (
           <div className="rounded-2xl bg-white p-6 text-center shadow-sm" role="status">

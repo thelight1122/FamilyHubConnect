@@ -1,13 +1,16 @@
 import { useState } from 'react';
+import Icon3D from '../components/Icon3D';
+import SectionArtwork from '../components/SectionArtwork';
 import Toast from '../components/Toast';
 import useToast from '../hooks/useToast';
 import useAuth from '../context/useAuth';
 import useFamilyCore from '../hooks/useFamilyCore';
 
 export default function ChoresPage() {
-  const { currentUser, supabaseAuthEnabled } = useAuth();
+  const { currentUser, liveAuthEnabled } = useAuth();
   const {
     family,
+    members,
     chores,
     rewards,
     isLoading,
@@ -23,7 +26,7 @@ export default function ChoresPage() {
   const [activeTab, setActiveTab] = useState('tasks');
   const [toast, showToast] = useToast();
   const [familyForm, setFamilyForm] = useState({ name: '', displayName: currentUser?.name ?? '' });
-  const [choreForm, setChoreForm] = useState({ title: '', points: '0' });
+  const [choreForm, setChoreForm] = useState({ title: '', points: '0', rewardDollars: '', assignedTo: '' });
   const [rewardForm, setRewardForm] = useState({ title: '', points: '1' });
 
   const completedCount = chores.filter((task) => task.completed_at).length;
@@ -42,7 +45,7 @@ export default function ChoresPage() {
     event.preventDefault();
     const result = await addChore(choreForm);
     if (result.ok) {
-      setChoreForm({ title: '', points: '0' });
+      setChoreForm({ title: '', points: '0', rewardDollars: '', assignedTo: '' });
     }
     showToast(result.ok ? 'Chore added' : result.message);
   };
@@ -58,61 +61,57 @@ export default function ChoresPage() {
     if (result.ok) {
       setRewardForm({ title: '', points: '1' });
     }
-    showToast(result.ok ? 'Reward added' : result.message);
+    showToast(result.ok ? 'Perk added' : result.message);
   };
 
   return (
-    <div className="bg-background-light dark:bg-background-dark text-slate-900 dark:text-slate-100 min-h-screen pb-24 font-display flex flex-col">
+    <div className="bg-[#fffbf5] text-slate-900 min-h-screen pb-24 font-display flex flex-col">
       <Toast message={toast} />
 
       {/* Header / Profile Section */}
-      <header className="sticky top-0 z-40 bg-background-light/80 dark:bg-background-dark/80 backdrop-blur-md border-b border-primary/10">
+      <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-xl border-b-2 border-amber-100">
         <div className="flex items-center p-4 justify-between max-w-2xl mx-auto">
-          <div className="flex size-10 shrink-0 items-center">
-             <div className="rounded-full size-10 border-2 border-primary bg-primary/10 text-primary flex items-center justify-center font-black">
-               {currentUser?.name?.slice(0, 1).toUpperCase() || 'F'}
-             </div>
-          </div>
-          <h1 className="text-lg font-bold leading-tight tracking-tight flex-1 text-center">Chores & Rewards</h1>
+          <Icon3D name="chores" sizeClass="size-10" />
+          <h1 className="text-lg font-black leading-tight tracking-tight flex-1 text-center text-slate-900">Chores &amp; Perks</h1>
           <div className="flex items-center justify-end">
-             <div className="flex items-center gap-1.5 bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-800/50 rounded-full px-3 py-1.5">
+             <div className="flex items-center gap-1.5 bg-amber-100 border-2 border-amber-200 rounded-full px-3.5 py-1.5 shadow-sm">
                <span className="material-symbols-outlined text-amber-500 text-base filled-icon">star</span>
-               <span className="text-sm font-bold text-amber-700 dark:text-amber-400">{chores.reduce((sum, chore) => sum + (chore.completed_at ? chore.points : 0), 0)}</span>
+               <span className="text-sm font-black text-amber-800">{chores.reduce((sum, chore) => sum + (chore.completed_at ? chore.points : 0), 0)}</span>
              </div>
           </div>
         </div>
         
         {/* Tab switcher inside sticky header */}
         <div className="px-4 pb-3 max-w-2xl mx-auto">
-          <div className="flex gap-2 bg-slate-200/50 dark:bg-slate-800 p-1 rounded-xl">
+          <div className="flex gap-2 bg-amber-50 p-1.5 rounded-2xl border border-amber-100">
             <button
               onClick={() => setActiveTab('tasks')}
-              className={`flex-1 py-1.5 rounded-lg text-sm font-bold transition-all ${
+              className={`flex-1 py-2 rounded-xl text-sm font-extrabold transition-all ${
                 activeTab === 'tasks'
-                  ? 'bg-white dark:bg-slate-700 text-primary shadow-sm'
-                  : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+                  ? 'bg-white text-primary shadow-sm'
+                  : 'text-slate-500 hover:text-slate-700'
               }`}
             >
               My Tasks
             </button>
             <button
               onClick={() => setActiveTab('rewards')}
-              className={`flex-1 py-1.5 rounded-lg text-sm font-bold transition-all ${
+              className={`flex-1 py-2 rounded-xl text-sm font-extrabold transition-all ${
                 activeTab === 'rewards'
-                  ? 'bg-white dark:bg-slate-700 text-primary shadow-sm'
-                  : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+                  ? 'bg-white text-primary shadow-sm'
+                  : 'text-slate-500 hover:text-slate-700'
               }`}
             >
-              Rewards Store
+              Perks Store
             </button>
           </div>
         </div>
       </header>
 
       <main className="max-w-2xl mx-auto px-4 flex-1">
-        {!supabaseAuthEnabled && (
+        {!liveAuthEnabled && (
           <section className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-semibold text-amber-800">
-            Live data entry requires Supabase authentication. Configure Supabase and sign in to create your test family.
+            Live data entry requires signing in to a live Family Hub account.
           </section>
         )}
 
@@ -122,7 +121,7 @@ export default function ChoresPage() {
           </section>
         )}
 
-        {supabaseAuthEnabled && !isLoading && !family && (
+        {liveAuthEnabled && !isLoading && !family && (
           <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <h2 className="text-lg font-black">Create Test Family</h2>
             <p className="mt-1 text-sm font-medium text-slate-500">This creates the first live family record for your signed-in account.</p>
@@ -151,16 +150,17 @@ export default function ChoresPage() {
         {activeTab === 'tasks' ? (
           <>
             {/* Hero Section */}
-            <div className="py-6">
-              <div className="flex w-full flex-col gap-4">
-                <div className="flex gap-4 items-center">
-                  <div className="bg-primary/20 rounded-2xl p-4 flex items-center justify-center">
-                    <span className="material-symbols-outlined text-primary text-4xl">rocket_launch</span>
+            <div className="py-5">
+              <div className="playful-card p-4 bg-gradient-to-r from-amber-50 via-white to-sky-50 grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
+                <div className="sm:col-span-7 flex gap-3 items-center">
+                  <Icon3D name="chores" sizeClass="size-14" animate />
+                  <div className="flex-1 min-w-0">
+                    <h2 className="text-lg font-black text-slate-900 leading-tight">{family ? `${family.name} Chores` : 'Live Family Setup'}</h2>
+                    <p className="text-xs font-bold text-slate-500 mt-0.5">{chores.length ? `${completedCount}/${chores.length} completed (${progressPercent}%)` : 'Add your first live chore to begin.'}</p>
                   </div>
-                  <div className="flex flex-col">
-                    <p className="text-2xl font-bold leading-tight">{family?.name ?? 'Live Family Setup'}</p>
-                    <p className="text-slate-600 dark:text-slate-400 text-sm">{chores.length > 0 ? `You're ${progressPercent}% done for today.` : 'Add your first live chore to begin.'}</p>
-                  </div>
+                </div>
+                <div className="sm:col-span-5">
+                  <SectionArtwork asset="shared-chores" />
                 </div>
               </div>
             </div>
@@ -181,51 +181,84 @@ export default function ChoresPage() {
               </div>
 
               {family && isAdult && (
-                <form className="mb-4 grid grid-cols-[1fr_88px_auto] gap-2" onSubmit={handleAddChore}>
+                <form className="mb-4 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2 sm:grid-cols-[minmax(0,1fr)_76px_86px_auto]" onSubmit={handleAddChore}>
                   <input
-                    className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-primary"
+                    className="col-span-full min-w-0 sm:col-span-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-primary"
                     value={choreForm.title}
                     onChange={(event) => setChoreForm((prev) => ({ ...prev, title: event.target.value }))}
                     placeholder="New chore"
                     required
                   />
                   <input
-                    className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-primary"
+                    className="min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-primary"
                     type="number"
                     min="0"
                     value={choreForm.points}
                     onChange={(event) => setChoreForm((prev) => ({ ...prev, points: event.target.value }))}
                     aria-label="Chore points"
+                    title="Star points"
                   />
-                  <button className="rounded-xl bg-primary px-4 py-2 text-sm font-black text-white" type="submit">Add</button>
+                  <input
+                    className="min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-primary"
+                    type="number"
+                    step="0.25"
+                    min="0"
+                    placeholder="$0.00"
+                    value={choreForm.rewardDollars}
+                    onChange={(event) => setChoreForm((prev) => ({ ...prev, rewardDollars: event.target.value }))}
+                    aria-label="Allowance dollars"
+                    title="Optional allowance reward ($)"
+                  />
+                  <button className="rounded-xl bg-primary px-4 py-2 text-sm font-black text-white pixar-btn" type="submit">Add</button>
+                  <label className="col-span-full flex flex-wrap items-center gap-2 text-sm font-semibold">
+                    Assign to
+                    <select
+                      className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-900"
+                      value={choreForm.assignedTo}
+                      onChange={(event) => setChoreForm((prev) => ({ ...prev, assignedTo: event.target.value }))}
+                    >
+                      <option value="">Anyone in the family</option>
+                      {members.map((member) => (
+                        <option key={member.user_id} value={member.user_id}>{member.display_name}</option>
+                      ))}
+                    </select>
+                  </label>
                 </form>
               )}
 
               <div className="space-y-3">
                 {chores.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-6 text-center dark:border-slate-700 dark:bg-slate-800">
-                    <span className="material-symbols-outlined text-3xl text-slate-300">checklist</span>
-                    <h3 className="mt-2 font-bold text-slate-700 dark:text-slate-200">No live chores entered</h3>
-                    <p className="mt-1 text-sm font-medium text-slate-500">Use the form above to add your first test-family chore.</p>
+                  <div className="playful-card p-6 text-center">
+                    <span className="material-symbols-outlined text-3xl text-amber-400">checklist</span>
+                    <h3 className="mt-2 font-black text-slate-800">No live chores entered</h3>
+                    <p className="mt-1 text-sm font-medium text-slate-500">Use the form above to add your first family chore.</p>
                   </div>
                 ) : chores.map((task, idx) => {
                   const isDone = Boolean(task.completed_at);
+                  const assigneeName = members.find((member) => member.user_id === task.assigned_to)?.display_name;
+                  const canToggle = isAdult || !task.assigned_to || task.assigned_to === currentUser?.id;
                   const icons = ["bed", "recycling", "auto_stories", "pet_supplies"];
-                  const colors = ["blue", "green", "purple", "orange"];
+                  const badgeClasses = [
+                    "bg-sky-100 text-sky-600",
+                    "bg-emerald-100 text-emerald-600",
+                    "bg-violet-100 text-violet-600",
+                    "bg-amber-100 text-amber-600",
+                  ];
                   const taskIcon = icons[idx % icons.length];
-                  const colorTheme = colors[idx % colors.length];
+                  const badgeClass = badgeClasses[idx % badgeClasses.length];
                   
                   if (isDone) {
                     return (
-                      <div key={task.id} className="bg-slate-100 dark:bg-slate-800/30 p-4 rounded-2xl flex items-center gap-4 opacity-75 transition-all">
-                        <div className="size-12 rounded-xl bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-slate-500">
+                      <div key={task.id} className="bg-emerald-50/70 border-2 border-emerald-100 p-4 rounded-3xl flex items-center gap-4 opacity-85 transition-all">
+                        <div className="size-12 rounded-2xl bg-emerald-100 flex items-center justify-center text-emerald-600">
                           <span className="material-symbols-outlined text-3xl">{taskIcon}</span>
                         </div>
                         <div className="flex-1">
-                          <h3 className="font-bold text-slate-400 line-through">{task.title}</h3>
-                          <p className="text-sm text-slate-400">Completed!</p>
+                          <h3 className="font-bold text-slate-500 line-through">{task.title}</h3>
+                          <p className="text-xs font-bold text-emerald-600">Completed!</p>
+                          {assigneeName && <p className="text-xs font-semibold text-slate-500">Assigned to {assigneeName}</p>}
                         </div>
-                        <button onClick={() => handleToggleChore(task)} className="text-primary bg-primary/10 rounded-full p-1">
+                        <button disabled={!canToggle} aria-label="Reopen chore" onClick={() => handleToggleChore(task)} className="text-emerald-600 bg-white rounded-full p-1.5 shadow-sm disabled:opacity-50">
                           <span className="material-symbols-outlined text-3xl filled-icon">check_circle</span>
                         </button>
                       </div>
@@ -233,19 +266,27 @@ export default function ChoresPage() {
                   }
 
                   return (
-                    <div key={task.id} className="bg-white dark:bg-slate-800 p-4 rounded-2xl flex items-center gap-4 border border-slate-200 dark:border-slate-700 shadow-sm transition-all hover:shadow-md">
-                      <button onClick={() => handleToggleChore(task)} className={`size-12 rounded-xl bg-${colorTheme}-100 dark:bg-${colorTheme}-900/30 flex items-center justify-center text-${colorTheme}-600 active:scale-95 transition-transform`}>
+                    <div key={task.id} className="playful-card pixar-card-3d p-4 flex items-center gap-4">
+                      <button disabled={!canToggle} aria-label="Complete chore" onClick={() => handleToggleChore(task)} className={`size-12 rounded-2xl ${badgeClass} flex items-center justify-center active:scale-95 transition-transform disabled:opacity-50`}>
                         <span className="material-symbols-outlined text-3xl">{taskIcon}</span>
                       </button>
                       <div className="flex-1">
-                        <h3 className="font-bold text-slate-800 dark:text-slate-100">{task.title}</h3>
-                        <p className="text-sm font-medium text-slate-500 flex items-center gap-1">
-                          <span className="material-symbols-outlined text-[14px] text-amber-500 filled-icon">star</span>
-                          Earn {task.points} pts
+                        <h3 className="font-black text-slate-800">{task.title}</h3>
+                        <p className="text-sm font-bold text-amber-600 flex items-center gap-2">
+                          <span className="inline-flex items-center gap-1">
+                            <span className="material-symbols-outlined text-[15px] text-amber-500 filled-icon">star</span>
+                            Earn {task.points} pts
+                          </span>
+                          {Number(task.reward_cents) > 0 && (
+                            <span className="rounded-full bg-emerald-100 text-emerald-700 text-xs font-black px-2 py-0.5">
+                              +${(Number(task.reward_cents) / 100).toFixed(2)}
+                            </span>
+                          )}
                         </p>
+                        {assigneeName && <p className="text-xs font-semibold text-slate-500">Assigned to {assigneeName}</p>}
                       </div>
                       
-                      <button onClick={() => handleToggleChore(task)} className="bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300 px-4 py-2 rounded-full text-sm font-bold hover:bg-slate-200 transition-colors">
+                      <button disabled={!canToggle} onClick={() => handleToggleChore(task)} className="bg-primary text-white px-4 py-2 rounded-2xl text-sm font-black pixar-btn disabled:opacity-50">
                         Done
                       </button>
                     </div>
@@ -256,16 +297,16 @@ export default function ChoresPage() {
           </>
         ) : (
           <>
-            {/* Rewards Store Tab */}
+            {/* Perks Store Tab */}
             <section className="py-6 mb-10">
-              <h2 className="mb-4 text-xl font-bold">Rewards Store</h2>
+              <h2 className="mb-4 text-xl font-bold">Perks Store</h2>
               {family && isAdult && (
                 <form className="mb-4 grid grid-cols-[1fr_88px_auto] gap-2" onSubmit={handleAddReward}>
                   <input
                     className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-primary"
                     value={rewardForm.title}
                     onChange={(event) => setRewardForm((prev) => ({ ...prev, title: event.target.value }))}
-                    placeholder="New reward"
+                    placeholder="New perk"
                     required
                   />
                   <input
@@ -274,7 +315,7 @@ export default function ChoresPage() {
                     min="1"
                     value={rewardForm.points}
                     onChange={(event) => setRewardForm((prev) => ({ ...prev, points: event.target.value }))}
-                    aria-label="Reward points"
+                    aria-label="Perk points"
                   />
                   <button className="rounded-xl bg-primary px-4 py-2 text-sm font-black text-white" type="submit">Add</button>
                 </form>
@@ -282,8 +323,8 @@ export default function ChoresPage() {
               {rewards.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-6 text-center dark:border-slate-700 dark:bg-slate-800">
                   <span className="material-symbols-outlined text-3xl text-slate-300">redeem</span>
-                  <h3 className="mt-2 font-bold text-slate-700 dark:text-slate-200">No live rewards entered</h3>
-                  <p className="mt-1 text-sm font-medium text-slate-500">Use the form above to add your first test-family reward.</p>
+                  <h3 className="mt-2 font-bold text-slate-700 dark:text-slate-200">No live perks entered</h3>
+                  <p className="mt-1 text-sm font-medium text-slate-500">Use the form above to add your first family perk.</p>
                 </div>
               ) : (
                 <div className="grid grid-cols-2 gap-4">
@@ -300,7 +341,7 @@ export default function ChoresPage() {
                       </div>
                       <div className="p-3 flex flex-col flex-1">
                         <h4 className="font-bold text-sm text-slate-800 dark:text-slate-100">{reward.title}</h4>
-                        <p className="text-[11px] text-slate-500 leading-tight mt-0.5 mb-2">Live reward</p>
+                        <p className="text-[11px] text-slate-500 leading-tight mt-0.5 mb-2">Family perk</p>
                         
                         <div className="mt-auto flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-700">
                           <span className={`font-bold text-sm flex items-center gap-0.5 ${canAfford ? 'text-primary' : 'text-slate-400'}`}>
@@ -308,7 +349,7 @@ export default function ChoresPage() {
                           </span>
                           
                           {canAfford ? (
-                            <button onClick={() => showToast(`Reward selected: ${reward.title}`)} className="bg-primary/10 text-primary p-1.5 rounded-lg hover:bg-primary/20 transition-colors active:scale-90">
+                            <button onClick={() => showToast(`Perk selected: ${reward.title}`)} className="bg-primary/10 text-primary p-1.5 rounded-lg hover:bg-primary/20 transition-colors active:scale-90">
                               <span className="material-symbols-outlined text-lg">shopping_basket</span>
                             </button>
                           ) : (

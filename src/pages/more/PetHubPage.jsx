@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { paths } from '../../config/paths';
 import BackHeader from '../../components/BackHeader';
+import Icon3D from '../../components/Icon3D';
+import SectionArtwork from '../../components/SectionArtwork';
 import Toast from '../../components/Toast';
 import useToast from '../../hooks/useToast';
 import useFamilyCore from '../../hooks/useFamilyCore';
@@ -45,15 +47,15 @@ export default function PetHubPage() {
   };
 
   return (
-    <div className="relative flex min-h-screen w-full flex-col max-w-md mx-auto bg-white shadow-xl overflow-x-hidden">
+    <div className="relative flex min-h-screen w-full flex-col bg-[#fffbf5] overflow-x-hidden">
       <Toast message={toast} />
       <BackHeader title="Pet Hub" backTo={paths.more} />
 
-      <div className="flex-1 overflow-y-auto pb-8">
-        {pets.error && <p className="mx-4 mt-4 rounded-lg bg-rose-50 p-3 text-sm font-semibold text-rose-700">{pets.error}</p>}
+      <div className="flex-1 overflow-y-auto pb-8 px-4">
+        {pets.error && <p className="mt-4 rounded-lg bg-rose-50 p-3 text-sm font-semibold text-rose-700">{pets.error}</p>}
 
         {pets.pets.length > 1 && (
-          <div className="flex gap-2 overflow-x-auto px-4 pt-4" aria-label="Pets">
+          <div className="flex gap-2 overflow-x-auto pt-4" aria-label="Pets">
             {pets.pets.map((p) => (
               <button key={p.id} onClick={() => setPetId(p.id)} className={`shrink-0 rounded-full border px-3 py-1.5 text-sm font-semibold ${p.id === pet?.id ? 'bg-primary text-white border-primary' : 'border-slate-200 text-slate-600'}`}>
                 {p.name}
@@ -62,20 +64,29 @@ export default function PetHubPage() {
           </div>
         )}
 
-        {/* Pet Profile Header */}
-        <div className="flex p-6">
-          <div className="flex w-full flex-col gap-4 items-center">
-            <div className="flex gap-4 flex-col items-center">
-              <div className="flex h-32 w-32 items-center justify-center rounded-full border-4 border-primary/10 bg-primary/10 text-primary">
-                <span className="material-symbols-outlined text-6xl">pets</span>
-              </div>
-              <div className="flex flex-col items-center justify-center">
-                <h1 className="text-slate-900 text-2xl font-bold leading-tight tracking-tight text-center">{pet?.name ?? 'No live pet entered'}</h1>
-                <p className="text-slate-500 text-sm font-medium text-center">{pet ? pet.species || 'Family pet' : 'Pet profile details will appear after entry.'}</p>
+        {/* 3D Pixar Pet Profile Hero */}
+        <section
+          className="mt-4 mb-6 rounded-3xl p-5 sm:p-6 text-white pixar-card-3d animate-pixar-pop"
+          style={{ background: 'linear-gradient(135deg, #f59e0b 0%, #f97316 55%, #fb7185 100%)' }}
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-center">
+            <div className="sm:col-span-7 flex items-center gap-4">
+              <Icon3D name="pets" sizeClass="size-16" animate />
+              <div>
+                <span className="inline-flex items-center rounded-full bg-white/25 px-3 py-0.5 text-[11px] font-extrabold uppercase tracking-wider">
+                  Pet Hub
+                </span>
+                <h1 className="text-2xl font-black leading-tight mt-1">{pet?.name ?? 'No live pet entered'}</h1>
+                <p className="text-amber-50 text-sm font-semibold">
+                  {pet ? pet.species || 'Family pet' : 'Pet profile details will appear after entry.'}
+                </p>
               </div>
             </div>
+            <div className="sm:col-span-5">
+              <SectionArtwork asset="pet-care" eager className="animate-pixar-float" />
+            </div>
           </div>
-        </div>
+        </section>
 
         {pets.live && isAdult && (
           <form

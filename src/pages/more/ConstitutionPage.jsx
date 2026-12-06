@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import Icon3D from '../../components/Icon3D';
+import SectionArtwork from '../../components/SectionArtwork';
 import Toast from '../../components/Toast';
 import useToast from '../../hooks/useToast';
 import useFamilyCore from '../../hooks/useFamilyCore';
@@ -57,50 +59,51 @@ export default function ConstitutionPage() {
   };
 
   return (
-    <div className="font-display bg-background-light dark:bg-background-dark text-slate-900 dark:text-slate-100 min-h-screen flex flex-col relative w-full overflow-x-hidden">
+    <div className="font-display bg-[#fffbf5] text-slate-900 min-h-screen flex flex-col relative w-full overflow-x-hidden">
       <Toast message={toast} />
 
       {/* Top Navigation */}
-      <header className="sticky top-0 z-10 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+      <header className="sticky top-0 z-10 bg-white/90 backdrop-blur-md border-b border-amber-100">
         <div className="flex items-center justify-between p-4">
           <button 
             onClick={() => navigate(-1)}
-            className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors flex items-center justify-center shrink-0"
+            className="p-2 hover:bg-amber-50 rounded-full transition-colors flex items-center justify-center shrink-0"
           >
             <span className="material-symbols-outlined block">arrow_back</span>
           </button>
-          <h1 className="text-lg font-bold tracking-tight">Family Constitution</h1>
-          <button className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors flex items-center justify-center shrink-0">
+          <h1 className="text-lg font-black tracking-tight">Family Constitution</h1>
+          <button className="p-2 hover:bg-amber-50 rounded-full transition-colors flex items-center justify-center shrink-0">
             <span className="material-symbols-outlined block text-slate-400">history</span>
           </button>
         </div>
       </header>
 
       <main className="flex-1 w-full pb-8">
-        {/* Hero Section / Preamble */}
-        <section className="p-6 text-center space-y-4">
-          <div className="relative inline-block">
-            <div className="w-32 h-32 rounded-full mx-auto border-4 border-primary/20 p-1">
-              <div className="flex h-full w-full items-center justify-center rounded-full bg-primary/10 text-primary">
-                <span className="material-symbols-outlined text-5xl">family_restroom</span>
+        {/* 3D Pixar Constitution Hero */}
+        <div className="px-4 pt-4">
+          <section
+            className="rounded-3xl p-5 sm:p-6 text-white pixar-card-3d animate-pixar-pop"
+            style={{ background: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 55%, #7c3aed 100%)' }}
+          >
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-center">
+              <div className="sm:col-span-7 flex items-center gap-4">
+                <Icon3D name="constitution" fallbackIcon="gavel" sizeClass="size-16" animate />
+                <div>
+                  <span className="inline-flex items-center rounded-full bg-white/25 px-3 py-0.5 text-[11px] font-extrabold uppercase tracking-wider">
+                    Family Charter
+                  </span>
+                  <h2 className="text-2xl font-black leading-tight mt-1">Family Mission</h2>
+                  <p className="text-indigo-100 text-sm font-semibold italic mt-1">
+                    {missionText || 'Shared values, house rules, and family agreements.'}
+                  </p>
+                </div>
+              </div>
+              <div className="sm:col-span-5">
+                <SectionArtwork asset="family-listening" eager className="animate-pixar-float" />
               </div>
             </div>
-            <div className="absolute -bottom-2 -right-2 bg-primary text-white p-2 rounded-full shadow-lg">
-              <span className="material-symbols-outlined text-sm block">verified_user</span>
-            </div>
-          </div>
-          <div className="space-y-2">
-            <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-50">Family Mission</h2>
-            <p className="text-slate-600 dark:text-slate-400 text-sm leading-relaxed italic">
-              {missionText || 'No live mission statement entered.'}
-            </p>
-            <div className="pt-2">
-              <span className="inline-block px-3 py-1 bg-primary/10 text-primary dark:bg-primary/20 text-xs font-semibold rounded-full uppercase tracking-wider">
-                Awaiting live setup
-              </span>
-            </div>
-          </div>
-        </section>
+          </section>
+        </div>
 
         {/* Core Values Section */}
         <section className="px-4 py-6 space-y-4">

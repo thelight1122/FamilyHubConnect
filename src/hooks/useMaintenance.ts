@@ -1,4 +1,6 @@
 import useLiveQuery from './useLiveQuery';
+import { useApiModule } from './useApiModule';
+import type { Tables } from '../types/database';
 
 export type MaintenanceSection = 'vehicles' | 'home' | 'subscriptions';
 export type MaintenanceStatus = 'Overdue' | 'Due soon' | 'Schedule' | 'Active' | 'Done';
@@ -16,7 +18,8 @@ export function maintenanceStatus(item: { due_on: string | null; handled_at: str
 }
 
 export default function useMaintenance(familyId: string | undefined) {
-  const query = useLiveQuery(familyId, [], (db, fid) =>
+  const api = useApiModule<{ items: Tables<'maintenance_items'>[] }>('/api/family/maintenance', { items: [] }, Boolean(familyId));
+  const query = useLiveQuery(api.active ? undefined : familyId, [], (db, fid) =>
     db
       .from('maintenance_items')
       .select('id, section, title, detail, due_on, monthly_cost_cents, handled_at')
@@ -25,8 +28,27 @@ export default function useMaintenance(familyId: string | undefined) {
       .then(({ data, error }) => ({ data: data ?? [], error }))
   );
 
-  const items = query.data;
+  const items = api.active ? (api.data.items ?? []) : query.data;
   const open = items.filter((i) => !i.handled_at);
+
+  if (api.active) {
+    return {
+      items,
+      live: true,
+      error: api.error,
+      summary: {
+        dueSoon: open.filter((i) => {
+          const status = maintenanceStatus(i);
+          return status === 'Overdue' || status === 'Due soon';
+        }).length,
+        openCount: open.length,
+        monthlyCents: open.reduce((sum, i) => sum + (i.monthly_cost_cents ?? 0), 0),
+      },
+      addItem: (item: { section: MaintenanceSection; title: string; detail: string; dueOn: string; monthlyCost: string }) =>
+        api.post('/api/family/maintenance', item),
+      setHandled: (id: string, handled: boolean) => api.post(`/api/family/maintenance/${id}/toggle`, { handled }),
+    };
+  }
 
   return {
     items,

@@ -1,5 +1,7 @@
 import useLiveQuery from './useLiveQuery';
-import { uploadFamilyMedia } from '../lib/media';
+import { useApiModule } from './useApiModule';
+import useAuth from '../context/useAuth';
+import { isSupportedFamilyPhoto, saveFamilyMedia } from '../lib/media';
 import { failed } from './liveResult';
 
 export type TimelineKind = 'achievement' | 'memory' | 'journal' | 'milestone';
@@ -15,7 +17,9 @@ export interface NewTimelineEntry {
 
 // Private entries come back only for their author (the database decides).
 export default function useTimeline(familyId: string | undefined) {
-  const query = useLiveQuery(familyId, [], (db, fid) =>
+  const { currentUser } = useAuth();
+  const api = useApiModule<{ entries: Record<string, unknown>[] }>('/api/family/timeline', { entries: [] }, Boolean(familyId));
+  const query = useLiveQuery(api.active ? undefined : familyId, [], (db, fid) =>
     db
       .from('timeline_entries')
       .select('id, author_id, kind, title, body, occurred_on, visibility, photo_path, created_at')
@@ -26,14 +30,21 @@ export default function useTimeline(familyId: string | undefined) {
   );
 
   const addEntry = async (entry: NewTimelineEntry) => {
-    let photoPath: string | null = null;
-    if (entry.photo && familyId) {
-      const upload = await uploadFamilyMedia(familyId, entry.photo);
-      if (!upload.ok) return failed(upload.message);
-      photoPath = upload.path;
+    if (api.active) {
+      return api.post('/api/family/timeline', {
+        kind: entry.kind,
+        title: entry.title.trim(),
+        body: entry.body.trim(),
+        occurredOn: entry.occurredOn,
+        isPrivate: entry.isPrivate,
+      });
     }
-    return query.write((db, fid, uid) =>
-      db.from('timeline_entries').insert({
+    const photo = entry.kind === 'memory' && !entry.isPrivate ? entry.photo : null;
+    if (photo && !isSupportedFamilyPhoto(photo)) {
+      return failed('That file type is not supported. Choose a JPEG, PNG, WebP, or GIF photo.');
+    }
+    return query.write((db, fid, uid) => {
+      const insert = (path: string | null) => db.from('timeline_entries').insert({
         family_id: fid,
         author_id: uid,
         kind: entry.kind,
@@ -41,10 +52,26 @@ export default function useTimeline(familyId: string | undefined) {
         body: entry.body.trim(),
         occurred_on: entry.occurredOn || undefined,
         visibility: entry.isPrivate ? 'private' : 'family',
-        photo_path: photoPath,
-      })
-    );
+        photo_path: path,
+      });
+      if (!photo) return insert(null);
+      return saveFamilyMedia(fid, photo, insert, async (path) => {
+        const { data } = await db.from('timeline_entries').select('id')
+          .eq('family_id', fid).eq('author_id', uid).eq('photo_path', path).limit(1).maybeSingle();
+        return Boolean(data);
+      });
+    });
   };
+
+  if (api.active) {
+    return {
+      entries: api.data.entries ?? [],
+      live: true,
+      error: api.error,
+      userId: currentUser?.id ?? null,
+      addEntry,
+    };
+  }
 
   return { entries: query.data, live: query.live, error: query.error, userId: query.userId, addEntry };
 }

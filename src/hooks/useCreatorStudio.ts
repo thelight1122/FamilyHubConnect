@@ -1,5 +1,5 @@
 import useLiveQuery, { combine } from './useLiveQuery';
-import { uploadFamilyMedia } from '../lib/media';
+import { isSupportedFamilyPhoto, saveFamilyMedia } from '../lib/media';
 import { failed, type LiveResult } from './liveResult';
 
 export default function useCreatorStudio(familyId: string | undefined) {
@@ -18,18 +18,26 @@ export default function useCreatorStudio(familyId: string | undefined) {
 
   const publishMedia = async (kind: 'photo' | 'voice', file: Blob, caption: string, durationSeconds: number | null): Promise<LiveResult> => {
     if (!familyId) return failed('Create a family first.');
-    const upload = await uploadFamilyMedia(familyId, file);
-    if (!upload.ok) return failed(upload.message);
-    return query.write((db, fid, uid) =>
-      db.from('creator_posts').insert({
+    if (kind === 'photo' && !isSupportedFamilyPhoto(file)) {
+      return failed('That file type is not supported. Choose a JPEG, PNG, WebP, or GIF photo.');
+    }
+    return query.write((db, fid, uid) => saveFamilyMedia(
+      fid,
+      file,
+      (path) => db.from('creator_posts').insert({
         family_id: fid,
         author_id: uid,
         kind,
         caption: caption.trim(),
-        media_path: upload.path,
+        media_path: path,
         duration_seconds: durationSeconds,
-      })
-    );
+      }),
+      async (path) => {
+        const { data } = await db.from('creator_posts').select('id')
+          .eq('family_id', fid).eq('author_id', uid).eq('media_path', path).limit(1).maybeSingle();
+        return Boolean(data);
+      },
+    ));
   };
 
   const publishPoll = async (question: string, options: string[]): Promise<LiveResult> => {

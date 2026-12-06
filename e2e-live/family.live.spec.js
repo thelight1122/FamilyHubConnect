@@ -1,6 +1,9 @@
 import { Buffer } from 'node:buffer';
+import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
-import { PARENT, CHILD, NEWCOMER } from './people.js';
+import { createClient } from '@supabase/supabase-js';
+import { PARENT, CHILD, NEWCOMER, OUTSIDER } from './people.js';
+import { localSupabaseEnv } from './supabaseEnv.js';
 
 // One family, end to end, with real sign-in and the real database rules.
 // Tests run in order and build on each other.
@@ -13,10 +16,22 @@ async function signIn(page, person) {
   await page.goto('/login');
   await page.evaluate(() => localStorage.clear());
   await page.goto('/login');
+  await submitSignIn(page, person);
+}
+
+async function submitSignIn(page, person) {
   await page.fill('input[type="email"]', person.email);
   await page.fill('input[type="password"]', person.password);
   await page.click('button[type="submit"]');
   await page.waitForURL(/dashboard/);
+}
+
+async function signOut(page) {
+  await page.goto('/more');
+  await page.getByRole('button', { name: 'Sign Out' }).click();
+  await expect(page).toHaveURL(/login/);
+  await page.goto('/chores');
+  await expect(page).toHaveURL(/login/);
 }
 
 // Creates an invite on the Family page (signed in as an adult) and returns its code.
@@ -42,7 +57,7 @@ test('a wrong password is refused', async ({ page }) => {
   await expect(page).toHaveURL(/login/);
 });
 
-test('parent creates the family, a chore and a reward', async ({ page }) => {
+test('parent creates the family, a reward and a child invite', async ({ page }) => {
   await signIn(page, PARENT);
   await page.goto('/chores');
 
@@ -51,17 +66,15 @@ test('parent creates the family, a chore and a reward', async ({ page }) => {
   await page.getByRole('button', { name: 'Create Family' }).click();
   await expect(page.getByText('Family created')).toBeVisible();
 
-  await page.getByPlaceholder('New chore').fill('Feed the dog');
-  await page.getByLabel('Chore points').fill('5');
+  await page.getByRole('button', { name: 'Perks Store' }).click();
+  await page.getByPlaceholder('New perk').fill('Movie night');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Feed the dog' })).toBeVisible();
-
-  await page.getByRole('button', { name: 'Rewards Store' }).click();
-  await page.getByPlaceholder('New reward').fill('Movie night');
-  await page.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(page.getByText('Reward added')).toBeVisible();
+  await expect(page.getByText('Perk added')).toBeVisible();
 
   kidCode = await createInvite(page, CHILD.name, 'child');
+  await page.goto('/more');
+  await expect(page.getByText('E2E Family', { exact: true })).toBeVisible();
+  await expect(page.getByText('1 member', { exact: true })).toBeVisible();
 });
 
 test('the child opens the invite link, signs in and joins', async ({ page }) => {
@@ -106,7 +119,19 @@ test('a newcomer signs up from an email-locked invite and joins as an adult', as
   await expect(page.getByRole('list', { name: 'Invites' }).getByText('accepted').first()).toBeVisible();
 });
 
-test('child sees the chores, completes one, and cannot add chores', async ({ page }) => {
+test('parent assigns a chore to the child', async ({ page }) => {
+  await signIn(page, PARENT);
+  await page.goto('/chores');
+  await page.getByPlaceholder('New chore').fill('Feed the dog');
+  await page.getByLabel('Chore points').fill('5');
+  await page.getByLabel('Assign to').selectOption({ label: CHILD.name });
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Feed the dog' })).toBeVisible();
+  await expect(page.getByText(`Assigned to ${CHILD.name}`)).toBeVisible();
+  await signOut(page);
+});
+
+test('child completes the assigned chore, cannot add chores, and sees it after signing in again', async ({ page }) => {
   await signIn(page, CHILD);
   await page.goto('/chores');
 
@@ -115,6 +140,18 @@ test('child sees the chores, completes one, and cannot add chores', async ({ pag
 
   await page.getByRole('button', { name: 'Done' }).click();
   await expect(page.getByText('Chore completed')).toBeVisible();
+  await expect(page.getByText('1/1 Done')).toBeVisible();
+  await signOut(page);
+  await submitSignIn(page, CHILD);
+  await page.goto('/chores');
+  await expect(page.getByText('1/1 Done')).toBeVisible();
+});
+
+test('parent sees the child’s completed chore after signing in again', async ({ page }) => {
+  await signIn(page, PARENT);
+  await page.goto('/chores');
+  await expect(page.getByRole('heading', { name: 'Feed the dog' })).toBeVisible();
+  await expect(page.getByText(`Assigned to ${CHILD.name}`)).toBeVisible();
   await expect(page.getByText('1/1 Done')).toBeVisible();
 });
 
@@ -229,15 +266,75 @@ test('pets: the parent adds a pet and the child logs a walk', async ({ page }) =
   await expect(page.getByText(`${CHILD.name} · 20 min`)).toBeVisible();
 });
 
+async function submitMedia(page, control, file) {
+  const uploaded = page.waitForResponse((response) =>
+    response.request().method() === 'POST' &&
+    new URL(response.url()).pathname.startsWith('/storage/v1/object/family-media/')
+  );
+  if (file) await control.setInputFiles(file);
+  else await control.click();
+  const response = await uploaded;
+  expect(response.request().headers()['x-upsert'], 'New media uploads disable upsert').toBe('false');
+  expect(response.ok(), `Family media upload returned HTTP ${response.status()}`).toBe(true);
+  return new URL(response.url()).pathname;
+}
+
+async function signedInClient(person) {
+  const { url, anonKey } = localSupabaseEnv();
+  const client = createClient(url, anonKey, { auth: { persistSession: false } });
+  const { error } = await client.auth.signInWithPassword(person);
+  expect(error).toBeNull();
+  return client;
+}
+
+const storageDelete = (request) => request.method() === 'DELETE'
+  && new URL(request.url()).pathname === '/storage/v1/object/family-media';
+
+async function expectRejectedMediaRollback(page, control, table, owner, file) {
+  const client = await signedInClient(owner);
+  const bucket = client.storage.from('family-media');
+  let existedBeforeInsert;
+  await page.route(`**/rest/v1/${table}`, async (route) => {
+    const payload = route.request().postDataJSON();
+    const key = payload.photo_path ?? payload.media_path ?? payload.attachment_path;
+    existedBeforeInsert = await bucket.exists(key);
+    await route.continue();
+  }, { times: 1 });
+  const rejected = page.waitForResponse((response) => response.request().method() === 'POST'
+    && new URL(response.url()).pathname === `/rest/v1/${table}`);
+  const removed = page.waitForResponse((response) => storageDelete(response.request()));
+  const path = await submitMedia(page, control, file);
+  expect(await (await rejected).json()).toMatchObject({ code: '23514' });
+  expect(existedBeforeInsert).toEqual({ data: true, error: null });
+  const key = path.split('/family-media/')[1];
+  const removal = await removed;
+  expect(removal.ok()).toBe(true);
+  expect(removal.request().postDataJSON()).toEqual({ prefixes: [key] });
+  await expect(page.getByRole('alert')).toContainText('The upload was removed');
+  const { data, error } = await bucket.exists(key);
+  expect(data).toBe(false);
+  expect([400, 404]).toContain(error.status);
+}
+
 test('timeline: a private journal stays with its author; shared moments reach the family', async ({ page }) => {
   await signIn(page, CHILD);
   await page.goto('/more/timeline');
   await page.getByRole('button', { name: 'Add a moment' }).click();
+  await page.getByLabel('Photo').setInputFiles(PNG);
+  const privateUploads = [];
+  const trackUpload = (request) => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname.startsWith('/storage/v1/object/family-media/')) {
+      privateUploads.push(request);
+    }
+  };
+  page.on('request', trackUpload);
   await page.getByRole('button', { name: 'journal', exact: true }).click();
   await page.getByPlaceholder('Write your entry').fill('A private thought.');
   await page.getByLabel('Keep private').check();
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Added to the timeline')).toBeVisible();
+  expect(privateUploads).toHaveLength(0);
+  page.off('request', trackUpload);
 
   await page.getByRole('button', { name: 'Add a moment' }).click();
   await page.getByRole('button', { name: 'achievement', exact: true }).click();
@@ -251,12 +348,55 @@ test('timeline: a private journal stays with its author; shared moments reach th
   await expect(page.getByText('Learned to swim')).toBeVisible();
   await expect(page.getByText('A private thought.')).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Add a moment' }).click();
-  await page.getByPlaceholder('Title').fill('Beach day');
-  await page.getByLabel('Photo').setInputFiles(PNG);
-  await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByText('Added to the timeline')).toBeVisible();
-  await expect(page.locator('div[style*="family-media"]')).toHaveCount(1);
+  const photoTitles = ['Beach day', 'Park day'];
+  const uploads = [];
+  for (const title of photoTitles) {
+    await page.getByRole('button', { name: 'Add a moment' }).click();
+    await page.getByPlaceholder('Title').fill(title);
+    await page.getByLabel('Photo').setInputFiles(PNG);
+    if (uploads.length === 0) {
+      let failUpload;
+      const pending = new Promise((resolve) => { failUpload = resolve; });
+      await page.route('**/storage/v1/object/family-media/**', async (route) => {
+        await pending;
+        await route.abort('failed');
+      }, { times: 1 });
+      try {
+        await page.getByRole('button', { name: 'Save' }).click();
+        await expect(page.getByRole('button', { name: 'Uploading photo…' })).toBeDisabled();
+      } finally {
+        failUpload();
+      }
+      await expect(page.getByRole('alert')).toContainText('Could not upload the media');
+      await expect(page.getByText(title, { exact: true })).toHaveCount(0);
+      await expect(page.getByPlaceholder('Title')).toHaveValue(title);
+      expect(await page.getByLabel('Photo').evaluate((input) => input.files[0]?.name)).toBe(PNG.name);
+
+      const invalidTitle = 'x'.repeat(121);
+      await page.getByPlaceholder('Title').fill(invalidTitle);
+      await expectRejectedMediaRollback(page, page.getByRole('button', { name: 'Save' }), 'timeline_entries', PARENT);
+      await expect(page.getByPlaceholder('Title')).toHaveValue(invalidTitle);
+      expect(await page.getByLabel('Photo').evaluate((input) => input.files[0]?.name)).toBe(PNG.name);
+      await page.getByPlaceholder('Title').fill(title);
+    }
+    uploads.push(await submitMedia(page, page.getByRole('button', { name: 'Save' })));
+    await expect(page.getByText(title, { exact: true })).toBeVisible();
+  }
+  expect(new Set(uploads).size, 'Same filename produces distinct Timeline objects').toBe(2);
+
+  await signIn(page, CHILD);
+  await page.goto('/more/timeline');
+  for (const title of photoTitles) {
+    await expect(page.getByText(title, { exact: true })).toHaveCount(1);
+    const photo = page.getByRole('img', { name: title, exact: true });
+    await expect(photo).toBeVisible();
+    await expect.poll(() => photo.evaluate((image) => image.naturalWidth)).toBeGreaterThan(0);
+  }
+  const signedObjectRoute = '**/storage/v1/object/sign/family-media/**';
+  await page.route(signedObjectRoute, (route) => route.abort());
+  await page.reload();
+  await expect(page.getByText('Could not load this photo. Reload the page to try again.')).toHaveCount(2);
+  await page.unroute(signedObjectRoute);
 });
 
 test('sports: the parent sets up a team, the child packs and chats', async ({ page }) => {
@@ -284,10 +424,44 @@ test('sports: the parent sets up a team, the child packs and chats', async ({ pa
   await page.keyboard.press('Enter');
   await expect(page.getByText('Ready for practice!')).toBeVisible();
 
+  const draft = page.getByPlaceholder('Type a message to the team...');
+  const photoInput = page.locator('input[type="file"]');
+  const invalidBody = 'x'.repeat(2001);
+  await draft.fill(invalidBody);
+  await expectRejectedMediaRollback(page, photoInput, 'team_messages', CHILD, PNG);
+  await expect(draft).toHaveValue(invalidBody);
+  expect(await photoInput.evaluate((input) => input.files[0]?.name)).toBe(PNG.name);
+
+  await draft.fill('Photo from practice');
+  const deletesAfterCommit = [];
+  const recordDelete = (request) => { if (storageDelete(request)) deletesAfterCommit.push(request); };
+  page.on('request', recordDelete);
+  let committedStatus;
+  await page.route('**/rest/v1/team_messages', async (route) => {
+    const committed = await route.fetch();
+    committedStatus = committed.status();
+    await route.fulfill({ status: 502, json: { message: 'Gateway lost the message response' } });
+  }, { times: 1 });
+  await page.route('**/storage/v1/object/family-media/**', async (route) => {
+    await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled();
+    await route.continue();
+  }, { times: 1 });
+  await submitMedia(page, page.getByRole('button', { name: 'Send', exact: true }));
+  await expect(page.getByText('Photo from practice', { exact: true })).toHaveCount(1);
+  await expect(page.getByRole('img', { name: 'Photo from You', exact: true })).toBeVisible();
+  await expect(draft).toHaveValue('');
+  expect(await photoInput.evaluate((input) => input.files.length)).toBe(0);
+  expect(committedStatus).toBe(201);
+  expect(deletesAfterCommit).toHaveLength(0);
+  page.off('request', recordDelete);
+
   await signIn(page, PARENT);
   await page.goto('/sports/chat');
   await expect(page.getByText('Ready for practice!')).toBeVisible();
-  await expect(page.getByText(CHILD.name, { exact: true })).toBeVisible();
+  await expect(page.getByText(CHILD.name, { exact: true }).first()).toBeVisible();
+  const sharedPhoto = page.getByRole('img', { name: `Photo from ${CHILD.name}`, exact: true });
+  await expect(sharedPhoto).toBeVisible();
+  await expect.poll(() => sharedPhoto.evaluate((image) => image.naturalWidth)).toBeGreaterThan(0);
 });
 
 test('creator studio: poll voting, a photo story and a recorded voice memo', async ({ page }) => {
@@ -301,24 +475,63 @@ test('creator studio: poll voting, a photo story and a recorded voice memo', asy
   await expect(page.getByText('Family Poll published successfully!')).toBeVisible();
 
   await page.getByText('Photo Story').first().click();
-  await page.getByLabel('Photo').setInputFiles(PNG);
   await page.locator('textarea[placeholder*="caption"]').fill('Backyard science day');
+  await page.getByLabel('Photo').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('notes') });
   await page.getByRole('button', { name: /Publish to Family/ }).click();
-  await expect(page.getByText('Photo Story published successfully!')).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('That file type is not supported');
+  await expect(page.locator('textarea[placeholder*="caption"]')).toHaveValue('Backyard science day');
+  await page.getByLabel('Photo').setInputFiles(PNG);
+  const caption = page.locator('textarea[placeholder*="caption"]');
+  const invalidCaption = 'x'.repeat(501);
+  await caption.fill(invalidCaption);
+  await expectRejectedMediaRollback(page, page.getByRole('button', { name: /Publish to Family/ }), 'creator_posts', PARENT);
+  await expect(caption).toHaveValue(invalidCaption);
+  expect(await page.getByLabel('Photo').evaluate((input) => input.files[0]?.name)).toBe(PNG.name);
+  await caption.fill('Backyard science day');
+
+  const deletesAfterCommit = [];
+  const recordDelete = (request) => { if (storageDelete(request)) deletesAfterCommit.push(request); };
+  page.on('request', recordDelete);
+  let committedStatus;
+  await page.route('**/rest/v1/creator_posts', async (route) => {
+    const committed = await route.fetch();
+    committedStatus = committed.status();
+    await route.fulfill({ status: 502, json: { message: 'Gateway lost the insert response' } });
+  }, { times: 1 });
+  const photoPath = await submitMedia(page, page.getByRole('button', { name: /Publish to Family/ }));
   await expect(page.getByRole('img', { name: 'Backyard science day' })).toBeVisible();
+  expect(committedStatus).toBe(201);
+  expect(deletesAfterCommit).toHaveLength(0);
+  page.off('request', recordDelete);
 
   await page.getByText('Voice Memo', { exact: true }).first().click();
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
+      configurable: true,
+      value: () => Promise.reject(new DOMException('Denied for this test', 'NotAllowedError')),
+    });
+  });
+  await page.getByRole('button', { name: 'Start Recording' }).click();
+  await expect(page.getByRole('alert')).toContainText('Microphone access was denied');
+  await page.evaluate(() => { delete navigator.mediaDevices.getUserMedia; });
   await page.getByRole('button', { name: 'Start Recording' }).click();
   await page.waitForTimeout(1500);
   await page.getByRole('button', { name: 'Stop Recording' }).click();
-  await page.getByRole('button', { name: /Publish to Family/ }).click();
-  await expect(page.getByText('Voice Memo published successfully!')).toBeVisible();
+  const voicePath = await submitMedia(page, page.getByRole('button', { name: /Publish to Family/ }));
   await expect(page.locator('audio')).toHaveCount(1);
+  expect(voicePath).not.toBe(photoPath);
 
   // The child opens the studio, votes, and shares a poll of their own.
   await signIn(page, CHILD);
   await page.goto('/more/creator');
   await expect(page.getByRole('heading', { name: 'Library' }).or(page.getByText('Library'))).toBeVisible();
+  const sharedPhoto = page.getByRole('img', { name: 'Backyard science day' });
+  await expect(sharedPhoto).toBeVisible();
+  await expect.poll(() => sharedPhoto.evaluate((image) => image.naturalWidth)).toBeGreaterThan(0);
+  const sharedMemo = page.locator('audio');
+  await expect(sharedMemo).toHaveCount(1);
+  await sharedMemo.evaluate((audio) => { audio.preload = 'auto'; });
+  await expect.poll(() => sharedMemo.evaluate((audio) => audio.readyState)).toBeGreaterThanOrEqual(2);
   await page.getByRole('button', { name: /Tacos/ }).click();
   await expect(page.getByText('Vote counted')).toBeVisible();
   await page.getByText('Family Poll').first().click();
@@ -328,6 +541,31 @@ test('creator studio: poll voting, a photo story and a recorded voice memo', asy
   await page.getByRole('button', { name: /Publish to Family/ }).click();
   await expect(page.getByText('Family Poll published successfully!')).toBeVisible();
   await expect(page.getByText(`Movie tonight?`)).toBeVisible();
+
+  await signIn(page, OUTSIDER);
+  await page.goto('/chores');
+  await page.getByPlaceholder('Family name').fill('Other E2E Family');
+  await page.getByPlaceholder('Your display name').fill(OUTSIDER.name);
+  await page.getByRole('button', { name: 'Create Family' }).click();
+  await expect(page.getByText('Family created')).toBeVisible();
+  await page.goto('/more/creator');
+  await expect(page.getByText('Backyard science day')).toHaveCount(0);
+
+  const outsider = await signedInClient(OUTSIDER);
+  const bucket = outsider.storage.from('family-media');
+  const objectKeys = [photoPath, voicePath].map((path) => path.split('/family-media/')[1]);
+  for (const key of objectKeys) {
+    const { data, error } = await bucket.createSignedUrl(key, 60);
+    expect(data?.signedUrl).toBeFalsy();
+    expect(error).toBeTruthy();
+  }
+  const [familyId] = objectKeys[0].split('/');
+  const denied = await bucket.upload(`${familyId}/${randomUUID()}.png`, PNG.buffer, {
+    contentType: PNG.mimeType,
+    upsert: false,
+  });
+  expect(denied.data).toBeNull();
+  expect(String(denied.error?.statusCode)).toBe('403');
 
   await signIn(page, PARENT);
   await page.goto('/more/creator');

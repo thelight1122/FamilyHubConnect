@@ -15,6 +15,7 @@ const OnboardingRulesPage = lazy(() => import('../pages/onboarding/OnboardingRul
 const OnboardingSetupPage = lazy(() => import('../pages/onboarding/OnboardingSetupPage'));
 const OnboardingValuesPage = lazy(() => import('../pages/onboarding/OnboardingValuesPage'));
 const SignUpPage = lazy(() => import('../pages/SignUpPage'));
+const PasswordRecoveryPage = lazy(() => import('../pages/PasswordRecoveryPage'));
 const JoinPage = lazy(() => import('../pages/JoinPage'));
 const FamilyMembersPage = lazy(() => import('../pages/more/FamilyMembersPage'));
 
@@ -35,6 +36,8 @@ const ChoresPage = lazy(() => import('../pages/ChoresPage'));
 const LockerRoomPage = lazy(() => import('../pages/sports/LockerRoomPage'));
 const TeamChatPage = lazy(() => import('../pages/sports/TeamChatPage'));
 const MorePage = lazy(() => import('../pages/more/MorePage'));
+const FamilyMapPage = lazy(() => import('../pages/more/FamilyMapPage'));
+const AvatarStudioPage = lazy(() => import('../pages/more/AvatarStudioPage'));
 const ConstitutionPage = lazy(() => import('../pages/more/ConstitutionPage'));
 const TimelinePage = lazy(() => import('../pages/more/TimelinePage'));
 const PetHubPage = lazy(() => import('../pages/more/PetHubPage'));
@@ -43,32 +46,28 @@ const AssistantPage = lazy(() => import('../pages/more/AssistantPage'));
 const TransparencyPage = lazy(() => import('../pages/more/TransparencyPage'));
 
 // Adult only modules
-const AppealPage = lazy(() => import('../pages/more/AppealPage'));
-const AppealReviewPage = lazy(() => import('../pages/more/AppealReviewPage'));
 const CreatorStudioPage = lazy(() => import('../pages/more/CreatorStudioPage'));
 const FamilyGovernancePage = lazy(() => import('../pages/more/FamilyGovernancePage'));
 const FamilyCourtPage = lazy(() => import('../pages/more/FamilyCourtPage'));
-const NegotiationPage = lazy(() => import('../pages/more/NegotiationPage'));
-const ResolutionConfirmedPage = lazy(() => import('../pages/more/ResolutionConfirmedPage'));
 
-// Shared navigation definitions mapped for UI tabs
+// Shared navigation definitions mapped for UI tabs (Home, Map, Chores, More)
 export const childNavTabs = [
-  { label: 'Home', icon: 'home', path: paths.childDashboard, match: paths.childDashboard, orbId: orbIds.FAMILY_POD },
-  { label: 'Wallet', icon: 'account_balance_wallet', path: paths.finance, match: paths.finance, orbId: orbIds.FINANCE_LEARNING },
-  { label: 'Chores', icon: 'checklist', path: paths.chores, match: paths.chores, orbId: orbIds.CHORES },
-  { label: 'Sports', icon: 'sports_soccer', path: paths.sports, match: paths.sports, badge: 2, orbId: orbIds.SPORTS_TEAM },
-  { label: 'More', icon: 'grid_view', path: paths.more, match: paths.more, badge: 1 },
+  { label: 'Home', icon: 'home', icon3d: 'home', path: paths.childDashboard, match: paths.childDashboard, color: 'bg-sky-500', text: 'text-sky-600', soft: 'bg-sky-50', orbId: orbIds.FAMILY_POD },
+  { label: 'Map', icon: 'location_on', icon3d: 'map', path: paths.moreMap, match: paths.moreMap, color: 'bg-emerald-500', text: 'text-emerald-600', soft: 'bg-emerald-50' },
+  { label: 'Chores', icon: 'checklist', icon3d: 'chores', path: paths.chores, match: paths.chores, color: 'bg-amber-500', text: 'text-amber-600', soft: 'bg-amber-50', orbId: orbIds.CHORES },
+  { label: 'More', icon: 'grid_view', icon3d: 'more', path: paths.more, match: paths.more, color: 'bg-violet-500', text: 'text-violet-600', soft: 'bg-violet-50' },
 ];
 
 export const adultNavTabs = [
-  { label: 'HQ', icon: 'home_app_logo', path: paths.adultDashboard, match: paths.adultDashboard, orbId: orbIds.FAMILY_POD },
-  { label: 'Finance', icon: 'account_balance_wallet', path: paths.finance, match: paths.finance, orbId: orbIds.FINANCE_LEARNING },
-  { label: 'Chores', icon: 'checklist', path: paths.chores, match: paths.chores, orbId: orbIds.CHORES },
-  { label: 'Maint.', icon: 'handyman', path: paths.adultMaintenance, match: paths.adultMaintenance, orbId: orbIds.AUTO_MAINTENANCE },
-  { label: 'More', icon: 'grid_view', path: paths.more, match: paths.more, badge: 3 },
+  { label: 'Home', icon: 'home', icon3d: 'home', path: paths.adultDashboard, match: paths.adultDashboard, color: 'bg-sky-500', text: 'text-sky-600', soft: 'bg-sky-50', orbId: orbIds.FAMILY_POD },
+  { label: 'Map', icon: 'location_on', icon3d: 'map', path: paths.moreMap, match: paths.moreMap, color: 'bg-emerald-500', text: 'text-emerald-600', soft: 'bg-emerald-50' },
+  { label: 'Chores', icon: 'checklist', icon3d: 'chores', path: paths.chores, match: paths.chores, color: 'bg-amber-500', text: 'text-amber-600', soft: 'bg-amber-50', orbId: orbIds.CHORES },
+  { label: 'More', icon: 'grid_view', icon3d: 'more', path: paths.more, match: paths.more, color: 'bg-violet-500', text: 'text-violet-600', soft: 'bg-violet-50' },
 ];
 
 export const publicRoutes = [
+  { path: '/forgot-password', element: <PasswordRecoveryPage /> },
+  { path: '/reset-password', element: <PasswordRecoveryPage /> },
   { path: paths.login, element: <LoginPage /> },
   { path: paths.signup, element: <SignUpPage /> },
   { path: paths.join, element: <JoinPage /> },
@@ -99,6 +98,8 @@ export const mainLayoutRoute = {
     { path: paths.sports, element: <LockerRoomPage /> },
     { path: paths.sportsChat, element: <TeamChatPage /> },
     { path: paths.more, element: <MorePage /> },
+    { path: paths.moreMap, element: <FamilyMapPage /> },
+    { path: paths.moreAvatar, element: <AvatarStudioPage /> },
     { path: paths.moreAssistant, element: <AssistantPage /> },
     { path: paths.moreConstitution, element: <ConstitutionPage /> },
     { path: paths.moreTimeline, element: <TimelinePage /> },
@@ -108,15 +109,15 @@ export const mainLayoutRoute = {
     // Children create and vote too; adults can remove any post (migration 0700).
     { path: paths.moreCreator, element: <CreatorStudioPage /> },
     { path: paths.moreTransparency, element: <ProtectedRoute allowedRoles={['adult']}><TransparencyPage /></ProtectedRoute> },
-    { path: paths.moreAppeal, element: <AppealPage /> },
-    { path: paths.moreAppealNegotiation, element: <NegotiationPage /> },
+    { path: paths.moreAppeal, element: <Navigate to={paths.moreCourt} replace /> },
+    { path: paths.moreAppealNegotiation, element: <Navigate to={paths.moreCourt} replace /> },
     
     // Role restricted adult modules
-    { path: paths.moreAppealReview, element: <ProtectedRoute allowedRoles={['adult']}><AppealReviewPage /></ProtectedRoute> },
+    { path: paths.moreAppealReview, element: <ProtectedRoute allowedRoles={['adult']}><Navigate to={paths.moreCourt} replace /></ProtectedRoute> },
     { path: paths.moreGovernance, element: <ProtectedRoute allowedRoles={['adult']}><FamilyGovernancePage /></ProtectedRoute> },
     // Accountability is mutual: children give their accounts too (spec §3).
     { path: paths.moreCourt, element: <ProtectedRoute allowedRoles={['adult', 'child']}><FamilyCourtPage /></ProtectedRoute> },
-    { path: paths.moreAppealResolution, element: <ProtectedRoute allowedRoles={['adult']}><ResolutionConfirmedPage /></ProtectedRoute> },
+    { path: paths.moreAppealResolution, element: <ProtectedRoute allowedRoles={['adult']}><Navigate to={paths.moreCourt} replace /></ProtectedRoute> },
   ]
 };
 

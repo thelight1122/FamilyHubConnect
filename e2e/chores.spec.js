@@ -12,18 +12,18 @@ test.describe('ChoresPage', () => {
     await expect(tasksTab).toHaveClass(/bg-white/);
   });
 
-  test('"Rewards Store" tab click switches content', async ({ page }) => {
-    await page.getByRole('button', { name: 'Rewards Store' }).click();
-    await expect(page.getByText('Rewards Store').last()).toBeVisible();
+  test('"Perks Store" tab click switches content', async ({ page }) => {
+    await page.getByRole('button', { name: 'Perks Store' }).click();
+    await expect(page.getByText('Perks Store').last()).toBeVisible();
   });
 
   test('tasks tab shows empty state when no tasks', async ({ page }) => {
     await expect(page.getByText('No live chores entered')).toBeVisible();
   });
 
-  test('rewards tab shows empty state when no rewards', async ({ page }) => {
-    await page.getByRole('button', { name: 'Rewards Store' }).click();
-    await expect(page.getByText('No live rewards entered')).toBeVisible();
+  test('perks tab shows empty state when no perks', async ({ page }) => {
+    await page.getByRole('button', { name: 'Perks Store' }).click();
+    await expect(page.getByText('No live perks entered')).toBeVisible();
   });
 
   test('progress counter shows 0/0', async ({ page }) => {

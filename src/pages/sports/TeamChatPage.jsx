@@ -3,15 +3,20 @@ import { useSearchParams } from 'react-router-dom';
 import { paths } from '../../config/paths';
 import BackHeader from '../../components/BackHeader';
 import Toast from '../../components/Toast';
+import FamilyMedia from '../../components/FamilyMedia';
 import useToast from '../../hooks/useToast';
 import useFamilyCore from '../../hooks/useFamilyCore';
 import useSports from '../../hooks/useSports';
-import useSignedUrls from '../../hooks/useSignedUrls';
+import { useMediaLinks } from '../../hooks/useSignedUrls';
 import useAuth from '../../context/useAuth';
 import { FAMILY_NOT_READY } from '../../hooks/liveResult';
 
 export default function TeamChatPage() {
   const [message, setMessage] = useState('');
+  const [selectedAttachment, setSelectedAttachment] = useState(null);
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState('');
+  const sendingRef = useRef(false);
   const [localMessages, setLocalMessages] = useState([]);
   const [toast, showToast] = useToast();
   const messagesEndRef = useRef(null);
@@ -22,7 +27,9 @@ export default function TeamChatPage() {
 
   const team = sports.teams.find((t) => t.id === searchParams.get('team')) ?? sports.teams[0] ?? null;
   const liveMessages = sports.messages.filter((m) => m.team_id === team?.id);
-  const attachmentUrls = useSignedUrls(liveMessages.map((m) => m.attachment_path));
+  const mediaPath = (item) => family?.id && item.attachment_path?.startsWith(`${family.id}/`)
+    ? item.attachment_path : null;
+  const attachments = useMediaLinks(liveMessages.map(mediaPath), `${family?.id}/${sports.userId}`);
   const nameOf = (userId) => members.find((m) => m.user_id === userId)?.display_name ?? 'Family member';
   const live = sports.live && Boolean(team);
   // Prototype mode (no live project) keeps messages on this screen only.
@@ -36,7 +43,7 @@ export default function TeamChatPage() {
         text: m.body,
         time: new Date(m.created_at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }),
         isMe: m.author_id === sports.userId,
-        imageUrl: m.attachment_path ? attachmentUrls[m.attachment_path] : null,
+        attachmentPath: mediaPath(m),
       }))
     : localMessages;
 
@@ -44,22 +51,35 @@ export default function TeamChatPage() {
     messagesEndRef.current?.scrollIntoView?.({ behavior: 'smooth' });
   }, [messages.length]);
 
-  const sendMessage = async () => {
-    if (!message.trim()) return;
+  const sendMessage = async (attachment = selectedAttachment) => {
+    if ((!message.trim() && !attachment) || sendingRef.current) return;
     if (!prototype && !live) {
       showToast(sports.live ? 'Add a team in the Locker Room first.' : FAMILY_NOT_READY);
       return;
     }
-    if (live) {
-      const outcome = await sports.sendMessage(team.id, message);
-      if (!outcome.ok) {
-        showToast(outcome.message);
-        return;
+    sendingRef.current = true;
+    setSending(true);
+    setSendError('');
+    try {
+      if (live) {
+        const outcome = await sports.sendMessage(team.id, message, attachment);
+        if (!outcome.ok) {
+          setSendError(outcome.message);
+          return;
+        }
+      } else {
+        setLocalMessages((prev) => [...prev, { id: Date.now(), sender: 'You', text: message.trim(), time: 'Now', isMe: true }]);
       }
-    } else {
-      setLocalMessages((prev) => [...prev, { id: Date.now(), sender: 'You', text: message.trim(), time: 'Now', isMe: true }]);
+      setMessage('');
+      setSelectedAttachment(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      if (attachment) showToast('Photo sent');
+    } catch {
+      setSendError('Could not send the message. Check your connection and try again.');
+    } finally {
+      sendingRef.current = false;
+      setSending(false);
     }
-    setMessage('');
   };
 
   const attach = () => {
@@ -72,13 +92,6 @@ export default function TeamChatPage() {
       return;
     }
     fileInputRef.current?.click();
-  };
-
-  const sendAttachment = async (file) => {
-    if (!file) return;
-    const outcome = await sports.sendMessage(team.id, message, file);
-    showToast(outcome.ok ? 'Photo sent' : outcome.message);
-    if (outcome.ok) setMessage('');
   };
 
   const handleKeyDown = (e) => {
@@ -132,7 +145,14 @@ export default function TeamChatPage() {
                   <p className="text-sm leading-relaxed">{msg.text}</p>
                 </div>
               )}
-              {msg.imageUrl && <img src={msg.imageUrl} alt={`Photo from ${msg.sender}`} className="max-w-[240px] rounded-xl border border-slate-200" />}
+              {msg.attachmentPath && (
+                <FamilyMedia
+                  url={attachments.urls[msg.attachmentPath]}
+                  loading={attachments.loading}
+                  label={`Photo from ${msg.sender}`}
+                  className="max-w-[240px] rounded-xl border border-slate-200"
+                />
+              )}
               <p className="text-[10px] text-slate-400 mx-1">{msg.time}</p>
             </div>
           ))}
@@ -142,24 +162,31 @@ export default function TeamChatPage() {
 
       {/* Message Input */}
       <footer className="p-4 bg-background-light border-t border-primary/10">
+        {selectedAttachment && <p className="mb-2 text-sm text-slate-600">{selectedAttachment.name}</p>}
+        {sending && <p role="status" className="mb-2 text-sm text-slate-600">{selectedAttachment ? 'Uploading photo…' : 'Sending…'}</p>}
+        {sendError && <p role="alert" className="mb-2 text-sm text-rose-700">{sendError}</p>}
         <input
           ref={fileInputRef}
           type="file"
           accept="image/jpeg,image/png,image/webp,image/gif"
           className="hidden"
           aria-label="Attach a photo"
+          disabled={sending}
           onChange={(e) => {
-            sendAttachment(e.target.files?.[0]);
-            e.target.value = '';
+            const file = e.target.files?.[0];
+            if (!file) return;
+            setSelectedAttachment(file);
+            sendMessage(file);
           }}
         />
         <div className="flex items-center gap-2 max-w-md mx-auto">
-          <button onClick={attach} disabled={!prototype && !live} aria-label="Attach a photo" className="disabled:opacity-50 flex size-10 shrink-0 items-center justify-center rounded-full bg-slate-200 text-slate-600 hover:text-primary transition-colors">
+          <button onClick={attach} disabled={sending || (!prototype && !live)} aria-label="Attach a photo" className="disabled:opacity-50 flex size-10 shrink-0 items-center justify-center rounded-full bg-slate-200 text-slate-600 hover:text-primary transition-colors">
             <span className="material-symbols-outlined">add</span>
           </button>
           <div className="relative flex-1">
             <input
               type="text"
+              disabled={sending}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               onKeyDown={handleKeyDown}
@@ -167,14 +194,14 @@ export default function TeamChatPage() {
               className="w-full rounded-full border-slate-200 bg-white py-2.5 px-4 pr-12 text-sm focus:border-primary focus:ring-1 focus:ring-primary placeholder:text-slate-400"
             />
             <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
-              <button onClick={attach} className="p-1.5 text-slate-400 hover:text-primary">
+              <button onClick={attach} disabled={sending || (!prototype && !live)} className="p-1.5 text-slate-400 hover:text-primary">
                 <span className="material-symbols-outlined text-xl">image</span>
               </button>
             </div>
           </div>
           <button
-            onClick={sendMessage}
-            disabled={!prototype && !live}
+            onClick={() => sendMessage()}
+            disabled={sending || (!prototype && !live)}
             aria-label="Send"
             className="disabled:opacity-50 flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-white shadow-lg shadow-primary/20 hover:scale-105 active:scale-95 transition-all"
           >
