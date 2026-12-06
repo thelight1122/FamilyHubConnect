@@ -12,3 +12,8 @@ Record conventions, ownership, risks, and useful reference information for this 
 
 ## Append Log
 
+
+## 2026-12-06 — PR #11 / #12 (Claude Code, Verus)
+- `workflows/ci.yml` pins `runs-on: ubuntu-24.04`. Playwright cannot install Chromium on the ubuntu-latest 26.04 image; do not unpin without checking that.
+- CI pins Supabase CLI 2.117.0 and fails if generated types differ from `src/types/database.ts`. Regenerate types with that exact CLI version (newer CLIs produce a different file).
+- `eslint.config.js` ignores `hosting-proof-family/deploy/cpanel-staging/out` and `docs/avatar-studio-snippet`.

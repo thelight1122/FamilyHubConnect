@@ -12,3 +12,7 @@ Record conventions, ownership, risks, and useful reference information for this 
 
 ## Append Log
 
+
+## 2026-12-06 — PR #11 / #12 (Claude Code, Verus)
+- `database/managed_child_profiles.test.sql` covers managed profiles and the 13+ invite rule.
+- Tests that create child invites must pass the confirmation: `create_family_invite(..., null, true)` or `age_confirmed_13_plus = true` on direct inserts.
