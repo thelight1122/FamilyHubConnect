@@ -9,8 +9,6 @@ import useAllowance, { formatMoney } from '../../hooks/useAllowance';
 import useAuth from '../../context/useAuth';
 import FamilyBankPage from './FamilyBankPage';
 
-const avatarColors = ['bg-blue-500', 'bg-rose-500', 'bg-amber-500', 'bg-emerald-500', 'bg-violet-500'];
-
 const entryLabels = {
   parent_deposit: { label: 'Allowance Loaded', icon: 'add_card', color: 'text-emerald-600', bg: 'bg-emerald-50' },
   chore_credit: { label: 'Chore Earned', icon: 'stars', color: 'text-amber-600', bg: 'bg-amber-50' },

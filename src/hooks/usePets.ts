@@ -1,8 +1,9 @@
 import useLiveQuery, { combine } from './useLiveQuery';
 import { useApiModule } from './useApiModule';
+import type { Tables } from '../types/database';
 
 export default function usePets(familyId: string | undefined) {
-  const api = useApiModule<{ pets: any[]; feedings: any[]; walks: any[]; appointments: any[] }>(
+  const api = useApiModule<{ pets: Tables<'pets'>[]; feedings: (Tables<'pet_feedings'> & { scheduled_time?: string })[]; walks: (Tables<'pet_walks'> & { walker_id?: string })[]; appointments: (Tables<'vet_appointments'> & { starts_at?: string })[] }>(
     '/api/family/pets',
     { pets: [], feedings: [], walks: [], appointments: [] },
     Boolean(familyId)

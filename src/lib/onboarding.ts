@@ -40,7 +40,7 @@ export async function finishOnboarding(draft: OnboardingDraft, userId: string, f
       return { ok: false, step: 'family', message: core.data.message ?? 'Could not check your family.' };
     }
 
-    let familyName = core.data.family?.name ?? draft.familyName?.trim() ?? '';
+    const familyName = core.data.family?.name ?? draft.familyName?.trim() ?? '';
     if (!core.data.family) {
       if (!familyName) return { ok: false, step: 'family', message: 'Give your family a name first.' };
       const created = await apiRequest('/api/family', {

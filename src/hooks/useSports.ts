@@ -1,12 +1,13 @@
 import useLiveQuery, { combine } from './useLiveQuery';
 import { useApiModule } from './useApiModule';
+import type { Tables } from '../types/database';
 import { isSupportedFamilyPhoto, saveFamilyMedia } from '../lib/media';
 import { failed } from './liveResult';
 
 export type EventKind = 'game' | 'practice' | 'other';
 
 export default function useSports(familyId: string | undefined) {
-  const api = useApiModule<{ teams: any[]; events: any[]; contacts: any[]; checklist: any[]; messages: any[] }>(
+  const api = useApiModule<{ teams: Tables<'teams'>[]; events: Tables<'team_events'>[]; contacts: Tables<'team_contacts'>[]; checklist: Tables<'team_checklist'>[]; messages: (Tables<'team_messages'> & { sender_id?: string })[] }>(
     '/api/family/sports',
     { teams: [], events: [], contacts: [], checklist: [], messages: [] },
     Boolean(familyId)

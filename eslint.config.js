@@ -6,7 +6,7 @@ import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist', 'dist-live', 'playwright-report', 'test-results', 'archive', 'src/types/database.ts']),
+  globalIgnores(['dist', 'dist-live', 'playwright-report', 'test-results', 'archive', 'src/types/database.ts', 'hosting-proof-family/deploy/cpanel-staging/out', 'docs/avatar-studio-snippet']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [
