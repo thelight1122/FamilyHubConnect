@@ -437,24 +437,24 @@ export type Database = {
         Row: {
           created_at: string
           display_name: string
-          managed: boolean
           family_id: string
+          managed: boolean
           role: string
           user_id: string
         }
         Insert: {
           created_at?: string
           display_name: string
-          managed?: boolean
           family_id: string
+          managed?: boolean
           role: string
           user_id: string
         }
         Update: {
           created_at?: string
           display_name?: string
-          managed?: boolean
           family_id?: string
+          managed?: boolean
           role?: string
           user_id?: string
         }
@@ -1361,7 +1361,6 @@ export type Database = {
       }
     }
     Functions: {
-      add_child_profile: { Args: { child_name: string; target_family_id: string }; Returns: string }
       accept_family_invite: { Args: { invite_code: string }; Returns: Json }
       acknowledge_session_record: {
         Args: { personal_reflection: string; target_record_id: string }
@@ -1382,6 +1381,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      add_child_profile: {
+        Args: { child_name: string; target_family_id: string }
+        Returns: string
       }
       close_accountability_session: {
         Args: { agreed_common_ground: string; target_session_id: string }
