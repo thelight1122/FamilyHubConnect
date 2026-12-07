@@ -25,3 +25,7 @@ launches. Staging lives at `staging.familyhub-connect.online` (see
   still had the invite-accept bug fixed in PR #25.
 - Deploy: empty the apex docroot (after keeping a copy and noting its
   `config.php` database name), then upload the zip's contents.
+
+## 2026-12-07 — Live on the apex (Claude Code, Verus)
+- Tracey uploaded `fhc-coming-soon-20261207-1506.zip` to the apex docroot. Every path checked (including `/api/health`, `/config.php`) returns the page; `/.env` 403 (server rule); HTTPS redirect and headers present.
+- The apex's old `config.php` pointed at the same database as staging. With the apex now static, only staging uses it.
