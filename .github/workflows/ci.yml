@@ -27,29 +27,6 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e -- --reporter=line
 
-  database:
-    name: Database rules and live sign-in tests
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - uses: supabase/setup-cli@v1
-        with:
-          version: 2.117.0
-      - name: Start local Supabase (applies every migration)
-        run: supabase start -x studio,imgproxy,inbucket,edge-runtime,logflare,vector,supavisor,realtime
-      - run: npm ci
-      - run: supabase test db
-      - name: Database types match the migrations
-        run: |
-          supabase gen types typescript --local > /tmp/database.ts
-          diff --strip-trailing-cr /tmp/database.ts src/types/database.ts || (echo "Run npm run db:types and commit the result." && exit 1)
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e:live
-
   mariadb-api:
     name: PHP API on MariaDB 11.4
     runs-on: ubuntu-24.04

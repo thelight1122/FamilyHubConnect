@@ -6,7 +6,6 @@ import useToast from '../../hooks/useToast';
 import useFamilyCore from '../../hooks/useFamilyCore';
 import useCreatorStudio from '../../hooks/useCreatorStudio';
 import { useMediaLinks } from '../../hooks/useSignedUrls';
-import useAuth from '../../context/useAuth';
 import { FAMILY_NOT_READY } from '../../hooks/liveResult';
 
 const CREATE_TYPES = [
@@ -39,7 +38,8 @@ export default function CreatorStudioPage() {
   const { family, members } = useFamilyCore();
   const studio = useCreatorStudio(family?.id);
   // Prototype mode (no live project) keeps creations on this screen only.
-  const prototype = !useAuth().supabaseAuthEnabled;
+  // No Creator Studio endpoint or media storage on the family server yet.
+  const prototype = true;
   const mediaPath = (post) => family?.id && post.media_path?.startsWith(`${family.id}/`) ? post.media_path : null;
   const media = useMediaLinks(studio.posts.map(mediaPath), `${family?.id}/${studio.userId}`);
 

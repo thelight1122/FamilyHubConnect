@@ -36,7 +36,6 @@ export interface AuthContextValue {
   mockAuthEnabled: boolean;
   apiAuthEnabled: boolean;
   liveAuthEnabled: boolean;
-  supabaseAuthEnabled: boolean;
   csrfToken: string | null;
 }
 

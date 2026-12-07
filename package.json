@@ -10,14 +10,10 @@
     "preview": "vite preview",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
-    "test:e2e:live": "playwright test --config playwright.live.config.js",
-    "test:db": "npx supabase test db",
     "test:unit": "node --test \"src/**/*.test.ts\"",
-    "typecheck": "tsc --noEmit",
-    "db:types": "npx supabase gen types typescript --local > src/types/database.ts"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.116.0",
     "@types/leaflet": "^1.9.23",
     "leaflet": "^1.9.4",
     "react": "^19.2.0",

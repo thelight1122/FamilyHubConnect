@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /**
- * Family Hub Connect — Zero-Supabase PHP Front Controller for Namecheap cPanel.
+ * Family Hub Connect — PHP Front Controller for Namecheap cPanel.
  *
  * Guarantees JSON responses for /api and /api/* (never SPA HTML fallback).
  * Loads runtime configuration from outside public_html (e.g. /home/<user>/config/fhc-staging.php).

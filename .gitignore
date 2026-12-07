@@ -38,3 +38,6 @@ hosting-proof-family/deploy/cpanel-staging/out/
 
 # Coming-soon placeholder bundles
 hosting-proof-family/deploy/coming-soon/out/
+
+# Local leftovers from the removed hosted-backend tooling (may hold local secrets).
+/supabase/
