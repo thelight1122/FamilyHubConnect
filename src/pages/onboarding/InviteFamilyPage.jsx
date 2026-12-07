@@ -229,9 +229,9 @@ function LiveFinish({ draft }) {
               <div className="rounded-2xl bg-slate-50 p-4 text-sm text-slate-600" data-testid="child-accounts">
                 <strong>Child accounts ready to sign in:</strong>
                 <ul className="mt-1 list-disc pl-5">
-                  {result.accounts.map((a) => <li key={a.name}>{a.name}: {a.email}</li>)}
+                  {result.accounts.map((a) => <li key={a.name}>{a.name} signs in as <strong>{a.username}</strong></li>)}
                 </ul>
-                <p className="mt-1">Tell each of them their email and the password you chose.</p>
+                <p className="mt-1">Tell each of them their username and the password you chose.</p>
               </div>
             )}
             {result.invites.map((invite) => (
@@ -258,7 +258,7 @@ function LiveFinish({ draft }) {
                 <p className="text-sm font-bold text-slate-700">Choose a password for each child 13+</p>
                 {teens.map((m) => (
                   <label key={m.name} className="block text-xs font-semibold text-slate-600">
-                    {m.name} signs in with {m.email}
+                    {m.name} signs in as {m.username}
                     <input
                       type="password"
                       autoComplete="new-password"

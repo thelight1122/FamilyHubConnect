@@ -96,13 +96,19 @@ export default function LoginPage() {
               </div>
             )}
             <div className="space-y-1.5">
-              <label className="text-[13px] font-bold text-slate-500 uppercase tracking-widest ml-1">Email</label>
+              {/* On the family server children may sign in with a username instead of an email. */}
+              <label htmlFor="login-identifier" className="text-[13px] font-bold text-slate-500 uppercase tracking-widest ml-1">
+                {apiAuthEnabled ? 'Email or username' : 'Email'}
+              </label>
               <div className="relative group">
                 <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-primary transition-colors text-xl">mail</span>
                 <input
+                  id="login-identifier"
                   className="w-full pl-12 pr-4 py-4 bg-white/50 border border-slate-200/50 rounded-2xl focus:ring-4 focus:ring-primary/10 focus:border-primary transition-all text-slate-900 placeholder:text-slate-300 outline-none font-medium"
-                  placeholder="Enter your email"
-                  type="email"
+                  placeholder={apiAuthEnabled ? 'Your email or username' : 'Enter your email'}
+                  type={apiAuthEnabled ? 'text' : 'email'}
+                  autoCapitalize="none"
+                  autoComplete="username"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required

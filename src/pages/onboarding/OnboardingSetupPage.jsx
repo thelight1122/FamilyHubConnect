@@ -4,11 +4,15 @@ import { paths } from '../../config/paths';
 import useAuth from '../../context/useAuth';
 import { readDraft, saveDraft } from './draft';
 import { directChildLogins } from '../../lib/onboarding';
+import { USERNAME_PATTERN, normalizeUsername } from '../../hooks/useInvites';
+
+const usernameOk = (value) => new RegExp(`^${USERNAME_PATTERN}$`).test(normalizeUsername(value ?? ''));
 
 const blankMember = () => ({
   id: crypto.randomUUID(),
   name: '',
   email: '',
+  username: '',
   role: 'adult',
   under13: false,
   confirmed13: false,
@@ -39,13 +43,13 @@ export default function OnboardingSetupPage() {
   const [confirmSent, setConfirmSent] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // On the family server a child 13+ gets their own login at the last step, so their email is required.
+  // On the family server a child 13+ gets their own login at the last step, so they need a username here.
   const teenLogins = liveAuthEnabled && directChildLogins();
 
   const canContinue = useMemo(() => {
     const accountReady = signedIn || (account.name.trim() && account.email.trim() && (!needsAccount || password.length >= 8));
     const membersReady = members.every((member) => member.name.trim()
-      && (kindOf(member) !== 'teen' || (member.confirmed13 && (!teenLogins || member.email.trim()))));
+      && (kindOf(member) !== 'teen' || (member.confirmed13 && (!teenLogins || usernameOk(member.username)))));
     return Boolean(accountReady && familyName.trim() && membersReady);
   }, [account, familyName, members, needsAccount, password, signedIn, teenLogins]);
 
@@ -71,6 +75,7 @@ export default function OnboardingSetupPage() {
       members: members.map((member) => ({
         name: member.name.trim(),
         email: member.email.trim(),
+        username: kindOf(member) === 'teen' ? normalizeUsername(member.username ?? '') : '',
         role: member.role,
         under13: member.role === 'child' && Boolean(member.under13),
         confirmed13: member.role === 'child' && !member.under13 && Boolean(member.confirmed13),
@@ -220,14 +225,14 @@ export default function OnboardingSetupPage() {
                   </label>
                   <label className="block">
                     <span className="text-xs font-bold uppercase tracking-wide text-slate-400">
-                      {teenLogins && kindOf(member) === 'teen' ? 'Email they will sign in with' : 'Email for invite'}
+                      {teenLogins && kindOf(member) === 'teen' ? 'Their email (optional)' : 'Email for invite'}
                     </span>
                     <input
                       type="email"
                       value={member.email}
                       onChange={(event) => updateMember(member.id, { email: event.target.value })}
                       className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold outline-none focus:border-primary focus:bg-white dark:border-slate-700 dark:bg-slate-900"
-                      placeholder={teenLogins && kindOf(member) === 'teen' ? 'Required: their sign-in email' : 'Optional invite email'}
+                      placeholder={teenLogins && kindOf(member) === 'teen' ? 'Optional' : 'Optional invite email'}
                     />
                   </label>
                   <div className="grid grid-cols-3 gap-2">
@@ -260,7 +265,23 @@ export default function OnboardingSetupPage() {
                     </label>
                   )}
                   {kindOf(member) === 'teen' && teenLogins && (
-                    <p className="text-xs text-slate-500">You&rsquo;ll choose their password at the last step; their account is ready straight away.</p>
+                    <>
+                      <label className="block">
+                        <span className="text-xs font-bold uppercase tracking-wide text-slate-400">Username they will sign in with</span>
+                        <input
+                          value={member.username ?? ''}
+                          onChange={(event) => updateMember(member.id, { username: event.target.value.toLowerCase() })}
+                          autoCapitalize="none"
+                          autoComplete="off"
+                          className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold outline-none focus:border-primary focus:bg-white dark:border-slate-700 dark:bg-slate-900"
+                          placeholder="e.g. cindy.smith"
+                        />
+                      </label>
+                      {member.username && !usernameOk(member.username) && (
+                        <p className="text-xs font-semibold text-rose-600">3 to 30 letters, numbers, dots, dashes or underscores; no spaces.</p>
+                      )}
+                      <p className="text-xs text-slate-500">You&rsquo;ll choose their password at the last step; their account is ready straight away.</p>
+                    </>
                   )}
                 </div>
               </article>

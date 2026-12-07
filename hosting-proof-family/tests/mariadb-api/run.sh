@@ -24,7 +24,7 @@ WORK=$(mktemp -d)
 PHP_PID=""
 
 # Schema files in production order. The last one is applied by child_age_check.sh itself.
-BASE_SQL=(auth_and_core chores_rewards_invites family_modules locations allowance_ledger managed_child_profiles)
+BASE_SQL=(auth_and_core chores_rewards_invites family_modules locations allowance_ledger managed_child_profiles child_usernames)
 ALL_SQL=("${BASE_SQL[@]}" child_age_check)
 
 cleanup() {
@@ -88,6 +88,8 @@ echo; echo "=== managed_child.sh (full schema)"
 load_schema "${ALL_SQL[@]}" && bash "$HERE/managed_child.sh" || STATUS_ALL=1
 echo; echo "=== child_login.sh (full schema)"
 load_schema "${ALL_SQL[@]}" && bash "$HERE/child_login.sh" || STATUS_ALL=1
+echo; echo "=== child_page.sh (full schema)"
+load_schema "${ALL_SQL[@]}" && bash "$HERE/child_page.sh" || STATUS_ALL=1
 
 echo
 [[ $STATUS_ALL -eq 0 ]] && echo "All MariaDB API suites passed." || echo "Some MariaDB API suites failed."
