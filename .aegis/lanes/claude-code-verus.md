@@ -120,3 +120,19 @@ Uncertainty / open:
 Verification:
 - Run 47904701204 on `main` at `62e6dd7` (PR #22 merge): all three jobs passed, including "PHP API on MariaDB 11.4" (32/32, 36/36). Closes the "no run yet on `main`" item of the MariaDB CI entry above.
 - The earlier `main` run for `22c5d39` (47903960913) was cancelled by the workflow's `cancel-in-progress` when the PR #22 merge started a newer run; its MariaDB job had already passed.
+
+## 2026-12-07 — Staging moved to its own subdomain (Claude Code, Verus)
+
+Work:
+- Tracey created `staging.familyhub-connect.online` in cPanel, uploaded the same bundle `fhc-staging-20261206-1911.zip` (built for that host), and ran AutoSSL. Claude Code had no host access and changed nothing there.
+- Tracey confirmed in phpMyAdmin that `fhc_family_members` has `age_confirmed_13_plus`, `age_confirmed_at`, `age_confirmed_by_user_id` and `managed`: both schema updates are applied on the staging database. Closes the "schema not confirmed" item of the staging deploy entry above.
+
+Verification (unauthenticated, from this machine):
+- Certificate: CN `staging.familyhub-connect.online`, SSL.com, valid 2026-12-07 to 2027-06-23. Before AutoSSL the host served the default `*.web-hosting.com` certificate.
+- `https://staging.familyhub-connect.online/api/health`: 200, `env: staging`, PHP 8.5.13, `db_reachable: true`.
+- `verify-staging-routing.ps1 -BaseUrl https://staging.familyhub-connect.online`: 15/15 passed.
+
+Uncertainty / open:
+- Signed-in test still not done (age-check box, under-13 profile, removal).
+- `familyhub-connect.online` (apex) still serves the staging build; to be replaced by production or taken down.
+- Not checked whether the subdomain and the apex share one database.
