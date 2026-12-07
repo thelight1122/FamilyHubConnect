@@ -87,3 +87,18 @@ Verification:
 
 Uncertainty / open:
 - The base rate was low (1 in 8), so 8 clean runs do not prove the fix. Not instrumented with test.step since the crash did not recur.
+
+## 2026-12-07 — Staging deploy check (Claude Code, Verus)
+
+Work:
+- Tracey deployed bundle `fhc-staging-20261206-1911.zip` (SHA-256 `cff936d08e8ccf8c5a5c2ed246e27cc8a9470ccd41841cfeb04a6383af5cc9ce`) to cPanel staging by hand. Claude Code has no access to the host and did not upload anything.
+- Staging is served at `https://familyhub-connect.online` (the apex domain). `staging.familyhub-connect.online` does not resolve in DNS.
+
+Verification (unauthenticated, from this machine):
+- `/api/health`: 200, `env: staging`, PHP 8.5.13, `config_loaded: true`, `db_reachable: true`.
+- `verify-staging-routing.ps1 -BaseUrl https://familyhub-connect.online`: 15/15 passed.
+- `POST /api/family/members/{id}/age` without a session: 401 "Please sign in first."
+
+Uncertainty / open:
+- The 401 does not prove the new code is live; the sign-in check may run before routing.
+- Not confirmed that `mariadb114_managed_child_profiles.sql` and `mariadb114_child_age_check.sql` were applied. Needs a signed-in adult: the age-check box for older child logins, adding an under-13 profile, removing it.

@@ -33,3 +33,8 @@ Record conventions, ownership, risks, and useful reference information for this 
 - Invite acceptance copies the invite's 13+ confirmation onto the membership. `/api/family/core` members carry `needs_age_check`.
 - The managed-child hard delete now also clears `fhc_family_invites.used_by_user_id`, which a converted profile still holds.
 - Verified on MariaDB 11.4.14 (Docker): 32/32 age-check checks starting from pre-change data, plus the 36/36 managed-child suite rerun with all seven SQL files.
+
+## 2026-12-07 — Staging deployed (Claude Code, Verus)
+- Bundle `fhc-staging-20261206-1911.zip` (SHA-256 `cff936d0…9cce`) deployed by hand to cPanel staging, served at `https://familyhub-connect.online` (apex; no `staging.` subdomain in DNS).
+- Unauthenticated checks: `/api/health` 200 (`env: staging`, PHP 8.5.13, DB reachable); `verify-staging-routing.ps1` 15/15.
+- Schema updates and the signed-in flows (age check, under-13 profile, removal) are not yet verified on staging.
