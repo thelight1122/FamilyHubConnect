@@ -168,3 +168,16 @@ Verification:
 Uncertainty / open:
 - Adults cannot change a child's avatar (the avatar studio edits only your own).
 - Not checked whether the apex and the subdomain share a database; apex still serves an older staging build.
+
+## 2026-12-07 — Apex switched to a coming-soon page (Claude Code, Verus)
+
+Work:
+- The apex `familyhub-connect.online` still served an older staging build with the invite-accept bug fixed in PR #25. PR #29 (`b70e9f3`) added `hosting-proof-family/deploy/coming-soon/` (static page, `.htaccess` that serves it for every path, `package.ps1`). Tracey backed up and emptied the apex docroot and uploaded `fhc-coming-soon-20261207-1506.zip` (SHA-256 `2febdd31d651349b55846c6133c9537be1fef5c0eafabf988d92eb1acf4af8a5`).
+- Tracey compared the two `config.php` files: the apex and `staging.familyhub-connect.online` used the SAME database. Closes the "shared database" open item.
+
+Verification (unauthenticated, from this machine):
+- `/`, `/api/health`, `/api/index.php`, `/config.php`, `/login` and an old asset path all return the coming-soon page; `/.env` 403; HTTP redirects to HTTPS; HSTS, nosniff, DENY, noindex and the CSP present.
+- Staging unaffected: health 200, DB reachable.
+
+Uncertainty / open:
+- Production needs its own database (and its own `config.php`) before launch; the current one holds staging test data.
