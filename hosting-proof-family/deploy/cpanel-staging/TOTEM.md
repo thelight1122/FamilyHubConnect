@@ -38,3 +38,8 @@ Record conventions, ownership, risks, and useful reference information for this 
 - Bundle `fhc-staging-20261206-1911.zip` (SHA-256 `cff936d0…9cce`) deployed by hand to cPanel staging, served at `https://familyhub-connect.online` (apex; no `staging.` subdomain in DNS).
 - Unauthenticated checks: `/api/health` 200 (`env: staging`, PHP 8.5.13, DB reachable); `verify-staging-routing.ps1` 15/15.
 - Schema updates and the signed-in flows (age check, under-13 profile, removal) are not yet verified on staging.
+
+## 2026-12-07 — Staging on its own subdomain (Claude Code, Verus)
+- Staging now serves at `https://staging.familyhub-connect.online` (same bundle; it was built for this host). Certificate from AutoSSL (SSL.com, to 2027-06-23); a new subdomain serves the host's `*.web-hosting.com` certificate until AutoSSL runs, so run AutoSSL before checking HTTPS.
+- Health 200 (`env: staging`, PHP 8.5.13, DB reachable); routing 15/15. Schema updates confirmed applied (owner, phpMyAdmin).
+- The apex `familyhub-connect.online` still serves the staging build; it is meant for production.
