@@ -43,3 +43,7 @@ Record conventions, ownership, risks, and useful reference information for this 
 - Staging now serves at `https://staging.familyhub-connect.online` (same bundle; it was built for this host). Certificate from AutoSSL (SSL.com, to 2027-06-23); a new subdomain serves the host's `*.web-hosting.com` certificate until AutoSSL runs, so run AutoSSL before checking HTTPS.
 - Health 200 (`env: staging`, PHP 8.5.13, DB reachable); routing 15/15. Schema updates confirmed applied (owner, phpMyAdmin).
 - The apex `familyhub-connect.online` still serves the staging build; it is meant for production.
+
+## 2026-12-07 — Release fhc-staging-20261207-1358 (Claude Code, Verus)
+- Built from `main` `9c34d56` (PR #25: direct 13+ child logins; invite accept no longer rewrites a membership). SHA-256 `4a0818ad2bad…9eab61`. No database change. Deployed by Tracey to `staging.familyhub-connect.online`; health 200, routing passed; Tracey's signed-in test passed.
+- Before this release, accepting an invite while signed in could overwrite the user's own membership. One staging membership was hit and was restored by hand in phpMyAdmin (role, name, age fields).

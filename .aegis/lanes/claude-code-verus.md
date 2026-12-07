@@ -136,3 +136,19 @@ Uncertainty / open:
 - Signed-in test still not done (age-check box, under-13 profile, removal).
 - `familyhub-connect.online` (apex) still serves the staging build; to be replaced by production or taken down.
 - Not checked whether the subdomain and the apex share one database.
+
+## 2026-12-07 — Direct child logins and invite-accept fix, live on staging (Claude Code, Verus)
+
+Work:
+- Tracey's first signed-in staging test found two issues: (1) the adult opened a child's invite in their own signed-in browser and the API rewrote their membership to "Cindy, Child" (`ON DUPLICATE KEY UPDATE` on accept); (2) children 13+ needed an invite. PR #25 (`9c34d56`): accept now returns 409 `already_in_family`; adults create a 13+ child's login directly (`POST /api/family/children/login`), on the Family page and in onboarding (passwords typed on the last step, never stored in the draft). Tracey chose: the adult types the child's password.
+- Tracey restored their own membership on staging with a phpMyAdmin UPDATE (role back to owner/adult, own name, age fields cleared), then deployed bundle `fhc-staging-20261207-1358.zip` (SHA-256 `4a0818ad2bad3b0a24add3215710d4e598e57cd111972469a3b25827f29eab61`) to `staging.familyhub-connect.online`.
+
+Verification:
+- CI on PR #25: all jobs green; MariaDB suites 32/32, 36/36, new `child_login.sh` 26/26.
+- Staging, unauthenticated: health 200, routing passed, new bundle's `index-tduttPeU.js` served.
+- Staging, signed in (Tracey): works. Closes the "signed-in test" open item of the staging entries above.
+
+Uncertainty / open (product requests from Tracey, not started):
+- Tapping a child on the Family page to edit their profile and set up a login.
+- Children without an email address: how do they sign in?
+- Offering `@familyhub-connect.online` addresses with an in-app place to read mail.
