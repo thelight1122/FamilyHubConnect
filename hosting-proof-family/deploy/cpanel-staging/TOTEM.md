@@ -54,3 +54,7 @@ Record conventions, ownership, risks, and useful reference information for this 
 
 ## 2026-12-07 — Staging owns its database (Claude Code, Verus)
 - The apex and `staging.familyhub-connect.online` had shared one database. The apex now serves the coming-soon page (`../coming-soon/`), so only staging uses it. Production must get its own database and `config.php` before launch; do not point production at this one, which holds staging test data.
+
+## 2026-12-07 — Release fhc-staging-20261207-1632: no Supabase (Claude Code, Verus)
+- Built from `main` `44a5092` (PR #32), SHA-256 `9c92dcaa…d3414fd`. No SQL. `package-release.ps1` now fails if any built file mentions "supabase"; the live JS had 0 mentions. Main script 513 KB → 286 KB.
+- Health, Constitution, Timeline, Pet Hub and Locker Room saves now reach the API; Tracey confirmed them signed in. Before this release those pages showed success without saving.

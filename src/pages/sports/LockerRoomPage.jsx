@@ -52,6 +52,15 @@ export default function LockerRoomPage() {
       <header className="sticky top-0 z-10 bg-white/90 backdrop-blur-md border-b border-amber-100 px-4 py-4">
         <div className="flex items-center justify-between">
           <h1 className="text-xl font-black tracking-tight text-slate-900">Sports Locker Room</h1>
+          <button
+            type="button"
+            onClick={() => navigate(team ? `${paths.sportsChat}?team=${team.id}` : paths.sportsChat)}
+            aria-label="Open team chat"
+            className="flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-sm font-bold text-white shadow-sm"
+          >
+            <span className="material-symbols-outlined text-base">forum</span>
+            Chat
+          </button>
         </div>
       </header>
 
