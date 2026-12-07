@@ -152,3 +152,19 @@ Uncertainty / open (product requests from Tracey, not started):
 - Tapping a child on the Family page to edit their profile and set up a login.
 - Children without an email address: how do they sign in?
 - Offering `@familyhub-connect.online` addresses with an in-app place to read mail.
+
+## 2026-12-07 — Child usernames and child panel, live on staging (Claude Code, Verus)
+
+Work:
+- Tracey's requests after the last test, with Tracey's decisions: children without email sign in with a username + password (not hosted `@familyhub-connect.online` mail); tapping a child on the Family page edits the profile, offers a login only after the 13+ confirmation, and resets passwords. PR #27 (`2854728`): `fhc_users.username` (new SQL `mariadb114_child_usernames.sql`), sign-in by email or username, `POST /api/family/members/{id}/profile|login|password`, child panel on the Family page, usernames in onboarding. PR #26 recorded the previous release.
+- Tracey ran `mariadb114_child_usernames.sql` on the staging database, then deployed `fhc-staging-20261207-1449.zip` (SHA-256 `adba6e4f654d67351683bb34ff23c8a8afaf44e9d6fdf641eed1840f4f6d2327`).
+- Tracey asked whether children under 13 can use the app: they appear as adult-managed profiles with no login (COPPA). A parent-device "kid mode" was offered; Tracey: leave it out for now.
+
+Verification:
+- CI on PR #27: all jobs green; MariaDB suites 32/32, 36/36, `child_login.sh` 42/42, `child_page.sh` 32/32. Username SQL applied twice on a scratch MariaDB: no error, one index.
+- Staging, unauthenticated: health 200; new bundle (`index-CymMG8ls.js`) served; username sign-in path returns 401 (column present); routing passed.
+- Staging, signed in (Tracey): works.
+
+Uncertainty / open:
+- Adults cannot change a child's avatar (the avatar studio edits only your own).
+- Not checked whether the apex and the subdomain share a database; apex still serves an older staging build.

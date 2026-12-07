@@ -47,3 +47,7 @@ Record conventions, ownership, risks, and useful reference information for this 
 ## 2026-12-07 — Release fhc-staging-20261207-1358 (Claude Code, Verus)
 - Built from `main` `9c34d56` (PR #25: direct 13+ child logins; invite accept no longer rewrites a membership). SHA-256 `4a0818ad2bad…9eab61`. No database change. Deployed by Tracey to `staging.familyhub-connect.online`; health 200, routing passed; Tracey's signed-in test passed.
 - Before this release, accepting an invite while signed in could overwrite the user's own membership. One staging membership was hit and was restored by hand in phpMyAdmin (role, name, age fields).
+
+## 2026-12-07 — Release fhc-staging-20261207-1449 (Claude Code, Verus)
+- Built from `main` `2854728` (PR #27: child usernames, child panel). SHA-256 `adba6e4f654d…6d2327`. Needs `sql/mariadb114_child_usernames.sql` applied FIRST: sign-in reads `fhc_users.username`, so without it every sign-in fails. Tracey applied it, then deployed. Health 200, routing passed, signed-in test passed.
+- Quick check that the column exists without signing in: `POST /api/auth/login` with `{"identifier":"<made-up name>","password":"xxxxxxxx"}` returns 401 when present, 500 when missing.
