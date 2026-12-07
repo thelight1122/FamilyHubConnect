@@ -35,3 +35,6 @@ dist-live
 
 # Generated cPanel staging bundles
 hosting-proof-family/deploy/cpanel-staging/out/
+
+# Coming-soon placeholder bundles
+hosting-proof-family/deploy/coming-soon/out/
