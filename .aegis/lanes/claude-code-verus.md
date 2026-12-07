@@ -76,3 +76,14 @@ Verification:
 
 Uncertainty / open:
 - Not wired into CI; run by hand. Only run on Windows (Git Bash); written to also work on Linux/macOS.
+
+## 2026-12-07 — Live e2e worker crash on Windows (Claude Code, Verus)
+
+Work:
+- Identified the intermittent live failure as a Windows-only Playwright worker crash, not a test or app bug. Upgraded `@playwright/test` 1.58.2 → 1.65.2. Did not change the tests. Details in `e2e/TOTEM.md`.
+
+Verification:
+- Before: 1 crash in 8 full live runs. After: 8/8 clean (21/21 each); prototype suite 89/89.
+
+Uncertainty / open:
+- The base rate was low (1 in 8), so 8 clean runs do not prove the fix. Not instrumented with test.step since the crash did not recur.
