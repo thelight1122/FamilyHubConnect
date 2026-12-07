@@ -41,7 +41,7 @@ try {
     # The cPanel release talks only to the PHP API. Override any Supabase test
     # settings from a local .env so they are never baked into the bundle.
     # ('none', not '': an empty value deletes the variable in PowerShell and
-    # Vite would fall back to .env.) runtime.ts treats a non-https URL as unset.
+    # Vite would fall back to .env.) runtime.ts treats a non-http(s) URL as unset.
     $env:VITE_SUPABASE_URL = 'none'
     $env:VITE_SUPABASE_ANON_KEY = 'none'
     if ($BuildMode -eq 'production') {
