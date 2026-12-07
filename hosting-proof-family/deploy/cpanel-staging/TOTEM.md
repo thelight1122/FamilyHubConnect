@@ -25,3 +25,11 @@ Record conventions, ownership, risks, and useful reference information for this 
 - Covered: 13+ confirmation on child invites; teen joins by invite; managed child created with no email/password and listed as managed; children cannot add profiles or remove members; removing a managed child deletes its user, membership, health logs, medications, allowance entries and location, and unassigns its chores; removing a member with a login stays a soft removal; a forced delete failure rolls back fully and falls back to soft removal; a parent cannot remove themselves.
 - Deployment requirement: the API needs PHP's `mbstring` extension (`mb_strlen`, `mb_substr`). Without it, adding a child and allowance entries fail with a fatal error.
 - `mariadb114_schema.sql` is a feasibility spike and was not loaded.
+
+## 2026-12-07 — Age check for existing child logins (Claude Code, Verus)
+- New SQL `hosting-proof-family/sql/mariadb114_child_age_check.sql` (apply after `mariadb114_managed_child_profiles.sql`; safe to run twice): adds `fhc_family_members.age_confirmed_13_plus`, `age_confirmed_at`, `age_confirmed_by_user_id`; marks children who joined from a confirmed 13+ invite as confirmed; signs out every other child login.
+- A child login (role child, not managed, active) without the confirmation cannot sign in (403 `age_check_required`) and any existing session is ignored (`FHC_AWAITING_AGE_CHECK_SQL` in `fhc_current_session`).
+- `POST /api/family/members/{id}/age` with `decision` `13_plus` (keeps the login, records who confirmed) or `under_13` (removes email and password, makes it a managed profile, deletes its sessions; refused if the account is active in another family). Adults only.
+- Invite acceptance copies the invite's 13+ confirmation onto the membership. `/api/family/core` members carry `needs_age_check`.
+- The managed-child hard delete now also clears `fhc_family_invites.used_by_user_id`, which a converted profile still holds.
+- Verified on MariaDB 11.4.14 (Docker): 32/32 age-check checks starting from pre-change data, plus the 36/36 managed-child suite rerun with all seven SQL files.

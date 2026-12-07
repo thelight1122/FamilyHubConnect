@@ -129,6 +129,16 @@ export default function useInvites(familyId: string | undefined) {
         if (!ok) return failed(data.message ?? 'Could not remove member.');
         return { ok: true };
       },
+      // '13_plus' keeps the child's login; 'under_13' turns it into a managed profile with no login.
+      settleChildAge: async (userId: string, decision: '13_plus' | 'under_13'): Promise<LiveResult> => {
+        const { ok, data } = await apiRequest(`/api/family/members/${userId}/age`, {
+          method: 'POST',
+          body: { decision },
+          csrfToken,
+        });
+        if (!ok) return failed(data.message ?? 'Could not update the child’s age.');
+        return { ok: true };
+      },
     };
   }
 
@@ -138,6 +148,8 @@ export default function useInvites(familyId: string | undefined) {
     error: query.error,
     createInvite,
     addChildProfile,
+    // The Supabase backend never reports a pending age check (see needs_age_check).
+    settleChildAge: async (): Promise<LiveResult> => failed('Age checks are handled by the family server.'),
     revokeInvite: (id: string) => query.write((db) => db.from('family_invites').update({ revoked_at: new Date().toISOString() }).eq('id', id)),
     removeMember: (userId: string) => query.write((db, fid) => db.from('family_members').delete().eq('family_id', fid).eq('user_id', userId)),
   };
