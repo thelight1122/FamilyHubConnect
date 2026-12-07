@@ -49,3 +49,17 @@ jobs:
           diff --strip-trailing-cr /tmp/database.ts src/types/database.ts || (echo "Run npm run db:types and commit the result." && exit 1)
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e:live
+
+  mariadb-api:
+    name: PHP API on MariaDB 11.4
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      # Production (cPanel) runs PHP 8.5 with pdo_mysql and mbstring.
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: pdo_mysql, mbstring
+          coverage: none
+      - run: docker pull mariadb:11.4
+      - run: bash hosting-proof-family/tests/mariadb-api/run.sh
