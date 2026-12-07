@@ -51,3 +51,17 @@ Uncertainty / open:
 - The test script was kept outside the repo (session scratchpad), so it is not rerunnable from the repo.
 - Run on PHP 8.5; production PHP version on cPanel not confirmed.
 - Existing child accounts still not age-checked; legal text still needs counsel review.
+
+## 2026-12-07 — Age check for existing child logins (Claude Code, Verus)
+
+Work:
+- Child logins created before the 13+ rule were never age-checked. On the PHP/MariaDB backend they are now paused until an adult confirms 13+ or turns them into a managed profile. Family page shows the decision to adults. Details in `hosting-proof-family/deploy/cpanel-staging/TOTEM.md`.
+- Product choice made without asking: unconfirmed child logins are blocked from signing in, rather than warned, to match the privacy policy's no-login-under-13 rule.
+
+Verification:
+- MariaDB 11.4.14: 32/32 new checks, 36/36 managed-child regression. `php -l`, eslint, typecheck and unit tests (5/5) pass.
+
+Uncertainty / open:
+- Supabase backend not changed (not used in production).
+- Children paused by this change see only the sign-in error; their parent has to open the Family page. No email is sent.
+- Test scripts kept in the session scratchpad, not the repo.

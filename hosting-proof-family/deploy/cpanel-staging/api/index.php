@@ -118,6 +118,12 @@ function fhc_create_session(PDO $pdo, array $cfg, string $userId): array
     return ['session_id' => $sessionId, 'csrf_token' => $csrfToken];
 }
 
+// A child login that joined before the 13+ rule and no adult has age-checked yet.
+const FHC_AWAITING_AGE_CHECK_SQL =
+    "EXISTS (SELECT 1 FROM fhc_family_members ac
+             WHERE ac.user_id = u.id AND ac.role = 'child' AND ac.managed = 0
+               AND ac.status = 'active' AND ac.age_confirmed_13_plus = 0)";
+
 function fhc_current_session(PDO $pdo, array $cfg): ?array
 {
     $cookieName = fhc_cookie_name($cfg);
@@ -132,6 +138,7 @@ function fhc_current_session(PDO $pdo, array $cfg): ?array
          FROM fhc_sessions s
          INNER JOIN fhc_users u ON u.id = s.user_id
          WHERE s.token_hash = ? AND s.expires_at > UTC_TIMESTAMP()
+           AND NOT ' . FHC_AWAITING_AGE_CHECK_SQL . '
          LIMIT 1'
     );
     $stmt->execute([$tokenHash]);
@@ -268,6 +275,15 @@ if (str_starts_with($path, '/api/auth/')) {
         if (!is_array($user) || $user['password_hash'] === null || !password_verify($password, (string)$user['password_hash'])) {
             fhc_json(401, ['ok' => false, 'message' => 'Invalid email or password.']);
         }
+        $ageCheck = $pdo->prepare('SELECT ' . FHC_AWAITING_AGE_CHECK_SQL . ' FROM fhc_users u WHERE u.id = ?');
+        $ageCheck->execute([$user['id']]);
+        if ((int)$ageCheck->fetchColumn() === 1) {
+            fhc_json(403, [
+                'ok' => false,
+                'error' => 'age_check_required',
+                'message' => 'A parent or guardian needs to confirm your age on the Family page before you can sign in.',
+            ]);
+        }
 
         $sess = fhc_create_session($pdo, $cfg, (string)$user['id']);
         fhc_json(200, [
@@ -381,7 +397,7 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
         ];
 
         $membersStmt = $pdo->prepare(
-            "SELECT m.family_id, m.user_id, m.role, m.display_name, m.managed, m.joined_at AS created_at, u.avatar_url
+            "SELECT m.family_id, m.user_id, m.role, m.display_name, m.managed, m.age_confirmed_13_plus, m.joined_at AS created_at, u.avatar_url
              FROM fhc_family_members m
              INNER JOIN fhc_users u ON u.id = m.user_id
              WHERE m.family_id = ? AND m.status = 'active'
@@ -391,6 +407,9 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
         $members = array_map(static function (array $r): array {
             $r['role'] = $r['role'] === 'child' ? 'child' : 'adult';
             $r['managed'] = (bool)$r['managed'];
+            // Only a child with their own login can be waiting for an age check.
+            $r['needs_age_check'] = $r['role'] === 'child' && !$r['managed'] && (int)$r['age_confirmed_13_plus'] === 0;
+            unset($r['age_confirmed_13_plus']);
             return $r;
         }, $membersStmt->fetchAll());
 
@@ -617,13 +636,26 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
         if (!empty($inv['target_email']) && strtolower((string)$inv['target_email']) !== strtolower((string)$session['email'])) {
             fhc_json(403, ['ok' => false, 'message' => 'This invite is locked to a different email address.']);
         }
+        // A child invite carries the adult's 13+ confirmation onto the membership.
+        $ageConfirmed = ($inv['role'] === 'child' && (int)($inv['age_confirmed_13_plus'] ?? 0) === 1) ? 1 : 0;
         $pdo->beginTransaction();
         try {
             $pdo->prepare(
-                "INSERT INTO fhc_family_members (family_id, user_id, role, display_name, status)
-                 VALUES (?, ?, ?, ?, 'active')
-                 ON DUPLICATE KEY UPDATE status = 'active', role = VALUES(role), display_name = VALUES(display_name), removed_at = NULL"
-            )->execute([$inv['family_id'], $userId, $inv['role'], $inv['display_name'] ?: $session['display_name']]);
+                "INSERT INTO fhc_family_members
+                   (family_id, user_id, role, display_name, status, age_confirmed_13_plus, age_confirmed_at, age_confirmed_by_user_id)
+                 VALUES (?, ?, ?, ?, 'active', ?, IF(? = 1, UTC_TIMESTAMP(), NULL), ?)
+                 ON DUPLICATE KEY UPDATE status = 'active', role = VALUES(role), display_name = VALUES(display_name), removed_at = NULL,
+                   age_confirmed_13_plus = VALUES(age_confirmed_13_plus), age_confirmed_at = VALUES(age_confirmed_at),
+                   age_confirmed_by_user_id = VALUES(age_confirmed_by_user_id)"
+            )->execute([
+                $inv['family_id'],
+                $userId,
+                $inv['role'],
+                $inv['display_name'] ?: $session['display_name'],
+                $ageConfirmed,
+                $ageConfirmed,
+                $ageConfirmed === 1 ? $inv['created_by_user_id'] : null,
+            ]);
             $pdo->prepare('UPDATE fhc_family_invites SET used_at = UTC_TIMESTAMP(), used_by_user_id = ? WHERE id = ?')
                 ->execute([$userId, $inv['id']]);
             $pdo->commit();
@@ -637,6 +669,56 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
             'role' => $inv['role'] === 'child' ? 'child' : 'adult',
             'displayName' => $inv['display_name'] ?: $session['display_name'],
         ]);
+    }
+
+    // An adult settles the age check for a child login made before the 13+ rule:
+    // confirm they are 13 or older (keeps the login), or record that they are
+    // under 13, which turns the account into a managed profile with no login.
+    if ($method === 'POST' && preg_match('#^/api/family/members/([a-f0-9]+)/age$#i', $path, $matches)) {
+        fhc_require_csrf($session);
+        $m = $getActiveMembership();
+        if ($m === null || !$isAdultRole((string)$m['role'])) fhc_json(403, ['ok' => false, 'message' => 'Only adults can confirm a child\'s age.']);
+        $targetUserId = $matches[1];
+        $body = fhc_read_json_body();
+        $decision = (string)($body['decision'] ?? '');
+        if ($decision !== '13_plus' && $decision !== 'under_13') {
+            fhc_json(400, ['ok' => false, 'message' => 'Choose whether the child is 13 or older, or under 13.']);
+        }
+        $find = $pdo->prepare(
+            "SELECT 1 FROM fhc_family_members
+             WHERE family_id = ? AND user_id = ? AND role = 'child' AND managed = 0 AND status = 'active'"
+        );
+        $find->execute([$m['family_id'], $targetUserId]);
+        if (!$find->fetchColumn()) fhc_json(404, ['ok' => false, 'message' => 'Child with a login not found in this family.']);
+
+        if ($decision === '13_plus') {
+            $pdo->prepare(
+                "UPDATE fhc_family_members
+                 SET age_confirmed_13_plus = 1, age_confirmed_at = UTC_TIMESTAMP(), age_confirmed_by_user_id = ?
+                 WHERE family_id = ? AND user_id = ?"
+            )->execute([$userId, $m['family_id'], $targetUserId]);
+            fhc_json(200, ['ok' => true, 'decision' => '13_plus']);
+        }
+
+        // Under 13: only an account that belongs to this family alone can be turned into a profile.
+        $other = $pdo->prepare('SELECT 1 FROM fhc_family_members WHERE user_id = ? AND family_id <> ? AND status = \'active\'');
+        $other->execute([$targetUserId, $m['family_id']]);
+        if ($other->fetchColumn()) {
+            fhc_json(409, ['ok' => false, 'message' => 'This account is in another family too. Remove it from the family instead.']);
+        }
+        $pdo->beginTransaction();
+        try {
+            $pdo->prepare("UPDATE fhc_users SET email = NULL, password_hash = NULL, family_role = 'child' WHERE id = ?")
+                ->execute([$targetUserId]);
+            $pdo->prepare('UPDATE fhc_family_members SET managed = 1, age_confirmed_13_plus = 0 WHERE family_id = ? AND user_id = ?')
+                ->execute([$m['family_id'], $targetUserId]);
+            $pdo->prepare('DELETE FROM fhc_sessions WHERE user_id = ?')->execute([$targetUserId]);
+            $pdo->commit();
+        } catch (Throwable) {
+            $pdo->rollBack();
+            fhc_json(500, ['ok' => false, 'message' => 'Could not update the child\'s account.']);
+        }
+        fhc_json(200, ['ok' => true, 'decision' => 'under_13']);
     }
 
     if ($method === 'DELETE' && preg_match('#^/api/family/members/([a-f0-9]+)$#i', $path, $matches)) {
@@ -663,6 +745,8 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
                     "DELETE FROM fhc_health_logs WHERE family_id = ? AND member_id = ?",
                     "DELETE FROM fhc_medications WHERE family_id = ? AND member_id = ?",
                     "UPDATE fhc_chores SET assigned_to = NULL WHERE family_id = ? AND assigned_to = ?",
+                    // Set when a child login that accepted an invite was later turned into a managed profile.
+                    "UPDATE fhc_family_invites SET used_by_user_id = NULL WHERE family_id = ? AND used_by_user_id = ?",
                     "DELETE FROM fhc_family_members WHERE family_id = ? AND user_id = ?",
                 ] as $sql) {
                     $pdo->prepare($sql)->execute([$m['family_id'], $targetUserId]);

@@ -8,6 +8,8 @@ import { NOT_LIVE, failed, fromError, type LiveResult } from './liveResult';
 type Family = Pick<Tables<'families'>, 'id' | 'name' | 'created_by' | 'created_at'>;
 type Member = Pick<Tables<'family_members'>, 'family_id' | 'user_id' | 'role' | 'display_name' | 'created_at' | 'managed'> & {
   avatar_url?: string;
+  // PHP API only: a child login from before the 13+ rule that no adult has age-checked yet.
+  needs_age_check?: boolean;
 };
 type Membership = Pick<Tables<'family_members'>, 'family_id' | 'role' | 'display_name'> & { families: Family | null };
 type Chore = Pick<Tables<'chores'>, 'id' | 'family_id' | 'title' | 'assigned_to' | 'points' | 'completed_at' | 'created_at'> & {

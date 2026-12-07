@@ -86,6 +86,27 @@ export default function FamilyMembersPage() {
     if (outcome.ok) reload();
   };
 
+  // A child login made before the 13+ rule stays paused until an adult decides.
+  const settleAge = async (member, decision) => {
+    if (
+      decision === 'under_13' &&
+      !window.confirm(
+        `${member.display_name} will no longer be able to sign in. Their login is removed and you manage their profile instead. Continue?`
+      )
+    ) {
+      return;
+    }
+    const outcome = await invites.settleChildAge(member.user_id, decision);
+    if (!outcome.ok) {
+      showToast(outcome.message);
+      return;
+    }
+    showToast(decision === '13_plus' ? `${member.display_name} can sign in again` : `${member.display_name} is now a child profile`);
+    reload();
+  };
+
+  const awaitingAgeCheck = isAdult ? members.filter((member) => member.needs_age_check) : [];
+
   return (
     <div className="relative flex min-h-screen w-full flex-col max-w-md mx-auto bg-white shadow-xl overflow-x-hidden">
       <Toast message={toast} />
@@ -98,6 +119,37 @@ export default function FamilyMembersPage() {
           </p>
         ) : (
           <>
+            {awaitingAgeCheck.length > 0 && (
+              <section className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4" aria-label="Age check needed">
+                <h2 className="text-base font-bold text-amber-900">Confirm your children&rsquo;s ages</h2>
+                <p className="text-sm text-amber-900">
+                  These children joined with their own login before we asked about age. Children under 13 can&rsquo;t have a login, so they
+                  can&rsquo;t sign in until you confirm.
+                </p>
+                <ul className="space-y-2">
+                  {awaitingAgeCheck.map((member) => (
+                    <li key={member.user_id} className="space-y-2 rounded-lg bg-white p-3">
+                      <p className="text-sm font-bold">{member.display_name}</p>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => settleAge(member, '13_plus')}
+                          className="flex-1 rounded-lg bg-primary py-2 text-xs font-bold text-white"
+                        >
+                          They&rsquo;re 13 or older
+                        </button>
+                        <button
+                          onClick={() => settleAge(member, 'under_13')}
+                          className="flex-1 rounded-lg border border-slate-300 py-2 text-xs font-bold text-slate-700"
+                        >
+                          They&rsquo;re under 13
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
             <section>
               <h2 className="text-lg font-bold">{family.name}</h2>
               <ul className="mt-3 space-y-2">
@@ -114,6 +166,7 @@ export default function FamilyMembersPage() {
                       <p className="text-xs capitalize text-slate-500">
                         {member.role}
                         {member.managed && <span className="normal-case"> · managed profile, no login</span>}
+                        {isAdult && member.needs_age_check && <span className="normal-case text-amber-700"> · age check needed</span>}
                       </p>
                     </div>
                     {isAdult && member.user_id !== currentUser?.id && (
