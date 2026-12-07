@@ -118,6 +118,9 @@ export default function useInvites(familyId: string | undefined) {
       error: apiError,
       createInvite,
       addChildProfile,
+      // Children 13+ are created directly with a login; no invite.
+      directChildLogins: true,
+      addChildLogin: (details: { displayName: string; email: string; password: string }) => createChildLogin(details, csrfToken),
       revokeInvite: async (id: string): Promise<LiveResult> => {
         const { ok, data } = await apiRequest(`/api/family/invites/${id}/revoke`, { method: 'POST', csrfToken });
         if (!ok) return failed(data.message ?? 'Could not revoke invite.');
@@ -148,6 +151,9 @@ export default function useInvites(familyId: string | undefined) {
     error: query.error,
     createInvite,
     addChildProfile,
+    // The Supabase backend (CI and local only) cannot create another person's login from the browser, so children 13+ still get an invite there.
+    directChildLogins: false,
+    addChildLogin: async (): Promise<LiveResult & { id?: string }> => failed('Creating a child’s login needs the family server.'),
     // The Supabase backend never reports a pending age check (see needs_age_check).
     settleChildAge: async (): Promise<LiveResult> => failed('Age checks are handled by the family server.'),
     revokeInvite: (id: string) => query.write((db) => db.from('family_invites').update({ revoked_at: new Date().toISOString() }).eq('id', id)),
@@ -178,6 +184,23 @@ export async function addManagedChild(
   const { data, error } = await supabase.rpc('add_child_profile', { target_family_id: familyId, child_name: name });
   if (error) return failed(error.message);
   return { ok: true, id: data };
+}
+
+// A child 13+ gets their own login straight away (family server only): the adult
+// confirms the age and picks the starting password. The password is never stored here.
+export async function createChildLogin(
+  details: { displayName: string; email: string; password: string },
+  csrfToken?: string | null
+): Promise<LiveResult & { id?: string }> {
+  const name = details.displayName.trim();
+  if (!name) return failed('Give the child a name.');
+  const { ok, data } = await apiRequest<{ id: string }>('/api/family/children/login', {
+    method: 'POST',
+    body: { displayName: name, email: details.email.trim(), password: details.password, confirmed13: true },
+    csrfToken,
+  });
+  if (!ok) return failed(data.message ?? 'Could not create the child’s account.');
+  return { ok: true, id: data.id };
 }
 
 // Accepting doesn't need a family yet, so it lives outside the hook.

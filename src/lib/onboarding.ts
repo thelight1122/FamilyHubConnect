@@ -2,7 +2,7 @@ import { runtimeConfig } from '../config/runtime';
 import { apiRequest } from './apiClient';
 import { supabase } from './supabase';
 import type { FamilyRole } from '../context/auth-context';
-import { addManagedChild } from '../hooks/useInvites';
+import { addManagedChild, createChildLogin } from '../hooks/useInvites';
 
 export interface OnboardingDraft {
   account?: { name?: string; email?: string };
@@ -20,14 +20,24 @@ export interface CreatedInvite {
 }
 
 export type FinishResult =
-  | { ok: true; familyName: string; invites: CreatedInvite[]; profiles: string[] }
+  | { ok: true; familyName: string; invites: CreatedInvite[]; profiles: string[]; accounts: { name: string; email: string }[] }
   | { ok: false; message: string; step: 'family' | 'constitution' | 'invites' };
+
+// On the family server a child 13+ gets a login straight away; their passwords
+// are typed on the last step and passed in here, never saved in the draft.
+export const directChildLogins = () => runtimeConfig.authMode === 'api';
+export const isTeen = (member: { role: FamilyRole; under13?: boolean }) => member.role === 'child' && !member.under13;
 
 // Turns the wizard's draft into the live family. Safe to run again after a
 // failure: it reuses the family the person already has, only writes values
 // and rules if the constitution has none yet, and skips people who already
-// have a pending invite.
-export async function finishOnboarding(draft: OnboardingDraft, userId: string, fallbackName: string): Promise<FinishResult> {
+// have a pending invite or are already in the family.
+export async function finishOnboarding(
+  draft: OnboardingDraft,
+  userId: string,
+  fallbackName: string,
+  teenPasswords: Record<string, string> = {}
+): Promise<FinishResult> {
   if (runtimeConfig.authMode === 'api') {
     const me = await apiRequest<{ csrf_token?: string | null }>('/api/auth/me');
     const csrfToken = me.data.csrf_token ?? null;
@@ -64,6 +74,7 @@ export async function finishOnboarding(draft: OnboardingDraft, userId: string, f
 
     const invites: CreatedInvite[] = [];
     const profiles: string[] = [];
+    const accounts: { name: string; email: string }[] = [];
     for (const member of draft.members ?? []) {
       const name = member.name.trim();
       if (!name) continue;
@@ -73,6 +84,14 @@ export async function finishOnboarding(draft: OnboardingDraft, userId: string, f
           if (!added.ok) return { ok: false, step: 'invites', message: `${name}: ${added.message}` };
         }
         profiles.push(name);
+        continue;
+      }
+      if (isTeen(member)) {
+        if (!existingNames.has(name)) {
+          const added = await createChildLogin({ displayName: name, email: member.email, password: teenPasswords[name] ?? '' }, csrfToken);
+          if (!added.ok) return { ok: false, step: 'invites', message: `${name}: ${added.message}` };
+        }
+        accounts.push({ name, email: member.email.trim() });
         continue;
       }
       const already = pending.find((p) => p.display_name === name);
@@ -91,7 +110,7 @@ export async function finishOnboarding(draft: OnboardingDraft, userId: string, f
       invites.push({ name, role: member.role, code: invRes.data.code });
     }
 
-    return { ok: true, familyName, invites, profiles };
+    return { ok: true, familyName, invites, profiles, accounts };
   }
 
   if (!supabase) return { ok: false, step: 'family', message: 'Setup needs a live backend.' };
@@ -190,5 +209,5 @@ export async function finishOnboarding(draft: OnboardingDraft, userId: string, f
     invites.push({ name, role: member.role, code: data.code });
   }
 
-  return { ok: true, familyName, invites, profiles };
+  return { ok: true, familyName, invites, profiles, accounts: [] };
 }

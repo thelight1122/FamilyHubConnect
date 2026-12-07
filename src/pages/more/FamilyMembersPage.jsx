@@ -29,8 +29,11 @@ export default function FamilyMembersPage() {
   const isAdult = membership?.role === 'adult';
   const invites = useInvites(isAdult ? family?.id : undefined);
   // kind: 'adult' | 'teen' (child 13+, own login) | 'young' (child under 13, managed profile, no login)
-  const [form, setForm] = useState({ displayName: '', kind: 'adult', email: '', confirmed13: false });
+  const blankForm = { displayName: '', kind: 'adult', email: '', password: '', confirmed13: false };
+  const [form, setForm] = useState(blankForm);
   const [latestCode, setLatestCode] = useState(null);
+  // On the family server a child 13+ gets a login straight away instead of an invite.
+  const directTeen = form.kind === 'teen' && invites.directChildLogins;
 
   const share = async (code, name) => {
     const url = inviteLink(code);
@@ -59,8 +62,20 @@ export default function FamilyMembersPage() {
         return;
       }
       setLatestCode(null);
-      setForm({ displayName: '', kind: 'adult', email: '', confirmed13: false });
+      setForm(blankForm);
       showToast(`${form.displayName.trim()} added`);
+      reload();
+      return;
+    }
+    if (directTeen) {
+      const added = await invites.addChildLogin({ displayName: form.displayName, email: form.email, password: form.password });
+      if (!added.ok) {
+        showToast(added.message);
+        return;
+      }
+      setLatestCode(null);
+      setForm(blankForm);
+      showToast(`${form.displayName.trim()} can now sign in with ${form.email.trim()}`);
       reload();
       return;
     }
@@ -75,7 +90,7 @@ export default function FamilyMembersPage() {
       return;
     }
     setLatestCode({ code: outcome.code, name: form.displayName });
-    setForm({ displayName: '', kind: 'adult', email: '', confirmed13: false });
+    setForm(blankForm);
     showToast('Invite created');
   };
 
@@ -202,6 +217,31 @@ export default function FamilyMembersPage() {
                     <p className="text-xs text-slate-500">
                       Children under 13 don&rsquo;t get their own login. You manage their profile; chores, allowance and records can still be kept for them.
                     </p>
+                  ) : directTeen ? (
+                    <>
+                      <input
+                        type="email"
+                        value={form.email}
+                        onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+                        placeholder="Email they will sign in with"
+                        aria-label="Child's sign-in email"
+                        required
+                        autoComplete="off"
+                        className={inputClass}
+                      />
+                      <input
+                        type="password"
+                        value={form.password}
+                        onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
+                        placeholder="Password for them (at least 8 characters)"
+                        aria-label="Child's password"
+                        required
+                        minLength={8}
+                        autoComplete="new-password"
+                        className={inputClass}
+                      />
+                      <p className="text-xs text-slate-500">Their account is ready straight away. Tell them their email and password.</p>
+                    </>
                   ) : (
                     <input
                       type="email"
@@ -224,7 +264,7 @@ export default function FamilyMembersPage() {
                     </label>
                   )}
                   <button type="submit" className="w-full rounded-xl bg-primary py-2.5 text-sm font-bold text-white">
-                    {form.kind === 'young' ? 'Add child profile' : 'Create invite'}
+                    {form.kind === 'young' ? 'Add child profile' : directTeen ? 'Create child account' : 'Create invite'}
                   </button>
                 </form>
 

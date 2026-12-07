@@ -86,6 +86,8 @@ echo; echo "=== child_age_check.sh (schema before mariadb114_child_age_check.sql
 load_schema "${BASE_SQL[@]}" && bash "$HERE/child_age_check.sh" || STATUS_ALL=1
 echo; echo "=== managed_child.sh (full schema)"
 load_schema "${ALL_SQL[@]}" && bash "$HERE/managed_child.sh" || STATUS_ALL=1
+echo; echo "=== child_login.sh (full schema)"
+load_schema "${ALL_SQL[@]}" && bash "$HERE/child_login.sh" || STATUS_ALL=1
 
 echo
 [[ $STATUS_ALL -eq 0 ]] && echo "All MariaDB API suites passed." || echo "Some MariaDB API suites failed."

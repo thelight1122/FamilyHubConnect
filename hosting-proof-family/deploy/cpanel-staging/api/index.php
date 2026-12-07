@@ -607,6 +607,53 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
         fhc_json(201, ['ok' => true, 'id' => $childId]);
     }
 
+    // An adult creates a login for a child 13+ directly: no invite. The adult
+    // confirms the age and chooses the starting password, then tells the child.
+    if ($method === 'POST' && $path === '/api/family/children/login') {
+        fhc_require_csrf($session);
+        $m = $getActiveMembership();
+        if ($m === null) fhc_json(400, ['ok' => false, 'message' => 'Create a family first.']);
+        if (!$isAdultRole((string)$m['role'])) fhc_json(403, ['ok' => false, 'message' => 'Only adults can add a child.']);
+        $body = fhc_read_json_body();
+        if (($body['confirmed13'] ?? false) !== true) {
+            fhc_json(400, ['ok' => false, 'message' => 'Confirm the child is 13 or older. Children under 13 are added as a child profile with no login.']);
+        }
+        $childName = trim((string)($body['displayName'] ?? ''));
+        $childEmail = strtolower(trim((string)($body['email'] ?? '')));
+        $childPassword = (string)($body['password'] ?? '');
+        if ($childName === '' || mb_strlen($childName) > 120) {
+            fhc_json(400, ['ok' => false, 'message' => 'Give the child a name (1 to 120 characters).']);
+        }
+        if (!filter_var($childEmail, FILTER_VALIDATE_EMAIL)) {
+            fhc_json(400, ['ok' => false, 'message' => 'Enter a valid email address for the child to sign in with.']);
+        }
+        if (strlen($childPassword) < 8) {
+            fhc_json(400, ['ok' => false, 'message' => 'The password must be at least 8 characters.']);
+        }
+        $check = $pdo->prepare('SELECT id FROM fhc_users WHERE email = ? LIMIT 1');
+        $check->execute([$childEmail]);
+        if ($check->fetch()) {
+            fhc_json(409, ['ok' => false, 'message' => 'An account with this email already exists.']);
+        }
+        $childId = bin2hex(random_bytes(16));
+        $pdo->beginTransaction();
+        try {
+            $pdo->prepare(
+                "INSERT INTO fhc_users (id, email, password_hash, display_name, family_role) VALUES (?, ?, ?, ?, 'child')"
+            )->execute([$childId, $childEmail, password_hash($childPassword, PASSWORD_DEFAULT), $childName]);
+            $pdo->prepare(
+                "INSERT INTO fhc_family_members
+                   (family_id, user_id, role, display_name, status, managed, age_confirmed_13_plus, age_confirmed_at, age_confirmed_by_user_id)
+                 VALUES (?, ?, 'child', ?, 'active', 0, 1, UTC_TIMESTAMP(), ?)"
+            )->execute([$m['family_id'], $childId, $childName, $userId]);
+            $pdo->commit();
+        } catch (Throwable) {
+            $pdo->rollBack();
+            fhc_json(500, ['ok' => false, 'message' => 'Could not create the child\'s account.']);
+        }
+        fhc_json(201, ['ok' => true, 'id' => $childId, 'email' => $childEmail]);
+    }
+
     if ($method === 'POST' && preg_match('#^/api/family/invites/([a-f0-9]+)/revoke$#i', $path, $matches)) {
         fhc_require_csrf($session);
         $m = $getActiveMembership();
@@ -635,6 +682,15 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
         }
         if (!empty($inv['target_email']) && strtolower((string)$inv['target_email']) !== strtolower((string)$session['email'])) {
             fhc_json(403, ['ok' => false, 'message' => 'This invite is locked to a different email address.']);
+        }
+        // Accepting must never rewrite an existing membership: an adult who opens a
+        // child's invite link in their own signed-in browser would otherwise become that child.
+        if ($getActiveMembership() !== null) {
+            fhc_json(409, [
+                'ok' => false,
+                'error' => 'already_in_family',
+                'message' => 'You are already in a family, so this invite cannot be used with your account. The person it is for should open it after signing in to their own account.',
+            ]);
         }
         // A child invite carries the adult's 13+ confirmation onto the membership.
         $ageConfirmed = ($inv['role'] === 'child' && (int)($inv['age_confirmed_13_plus'] ?? 0) === 1) ? 1 : 0;
