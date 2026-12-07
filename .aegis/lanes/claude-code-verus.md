@@ -114,3 +114,9 @@ Verification:
 
 Uncertainty / open:
 - No run yet for `22c5d39` on `main` itself; expected once GitHub clears its backlog.
+
+## 2026-12-07 — CI green on main (Claude Code, Verus)
+
+Verification:
+- Run 47904701204 on `main` at `62e6dd7` (PR #22 merge): all three jobs passed, including "PHP API on MariaDB 11.4" (32/32, 36/36). Closes the "no run yet on `main`" item of the MariaDB CI entry above.
+- The earlier `main` run for `22c5d39` (47903960913) was cancelled by the workflow's `cancel-in-progress` when the PR #22 merge started a newer run; its MariaDB job had already passed.
