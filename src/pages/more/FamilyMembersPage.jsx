@@ -6,6 +6,7 @@ import useToast from '../../hooks/useToast';
 import useAuth from '../../context/useAuth';
 import useFamilyCore from '../../hooks/useFamilyCore';
 import useInvites, { inviteLink, inviteState } from '../../hooks/useInvites';
+import ChildLoginFields from '../../components/ChildLoginFields';
 
 const inputClass = 'w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm';
 const STATE_CLASS = {
@@ -22,6 +23,111 @@ const MEMBER_KINDS = [
   { kind: 'young', label: 'Child under 13' },
 ];
 
+// A child's panel: rename them; give a managed child (no login) who has turned 13
+// a login; or set a new password for a child who has one.
+function ChildPanel({ member, invites, onDone, onError }) {
+  const [name, setName] = useState(member.display_name);
+  const [login, setLogin] = useState({ username: '', email: '', password: '', confirmed13: false });
+  const [newPassword, setNewPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const run = async (action, success) => {
+    setBusy(true);
+    const outcome = await action();
+    setBusy(false);
+    if (outcome.ok) onDone(success);
+    else onError(outcome.message);
+  };
+
+  return (
+    <div className="mt-3 space-y-4 border-t border-slate-100 pt-3">
+      <form
+        aria-label={`Rename ${member.display_name}`}
+        className="space-y-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          run(() => invites.renameChild(member.user_id, name), `Saved ${name.trim()}`);
+        }}
+      >
+        <label className="block text-xs font-bold text-slate-500" htmlFor={`name-${member.user_id}`}>Name</label>
+        <div className="flex gap-2">
+          <input id={`name-${member.user_id}`} value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} className={inputClass} />
+          <button type="submit" disabled={busy || !name.trim() || name.trim() === member.display_name} className="rounded-xl bg-primary px-4 text-sm font-bold text-white disabled:opacity-50">
+            Save
+          </button>
+        </div>
+      </form>
+
+      {member.managed ? (
+        <form
+          aria-label={`Set up a login for ${member.display_name}`}
+          className="space-y-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            run(() => invites.setUpChildLogin(member.user_id, login), `${member.display_name} can now sign in as ${login.username.trim().toLowerCase()}`);
+          }}
+        >
+          <p className="text-xs font-bold text-slate-500">Set up a login</p>
+          <p className="text-xs text-slate-500">
+            Children under 13 can&rsquo;t have a login. Once {member.display_name} turns 13 you can give them one here.
+          </p>
+          <label className="flex items-start gap-2 text-xs font-semibold text-slate-600">
+            <input
+              type="checkbox"
+              checked={login.confirmed13}
+              onChange={(e) => setLogin((l) => ({ ...l, confirmed13: e.target.checked }))}
+              required
+              className="mt-0.5"
+            />
+            I am their parent or guardian and confirm they are 13 or older.
+          </label>
+          {login.confirmed13 && (
+            <>
+              <ChildLoginFields value={login} onChange={(patch) => setLogin((l) => ({ ...l, ...patch }))} idPrefix={`login-${member.user_id}`} />
+              <button type="submit" disabled={busy} className="w-full rounded-xl bg-primary py-2.5 text-sm font-bold text-white disabled:opacity-50">
+                Create their login
+              </button>
+            </>
+          )}
+        </form>
+      ) : (
+        <form
+          aria-label={`Reset ${member.display_name}'s password`}
+          className="space-y-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            run(() => invites.resetChildPassword(member.user_id, newPassword), `New password set for ${member.display_name}`);
+          }}
+        >
+          <p className="text-xs font-bold text-slate-500">Sign-in</p>
+          <p className="text-xs text-slate-500">
+            {member.username ? <>Username: <strong>{member.username}</strong></> : 'No username yet.'}
+            {member.email ? <> · Email: <strong>{member.email}</strong></> : null}
+          </p>
+          <label className="block text-xs font-bold text-slate-500" htmlFor={`pw-${member.user_id}`}>New password</label>
+          <div className="flex gap-2">
+            <input
+              id={`pw-${member.user_id}`}
+              type="password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              required
+              minLength={8}
+              autoComplete="new-password"
+              placeholder="At least 8 characters"
+              className={inputClass}
+            />
+            <button type="submit" disabled={busy || newPassword.length < 8} className="rounded-xl bg-primary px-4 text-sm font-bold text-white disabled:opacity-50">
+              Reset
+            </button>
+          </div>
+          <p className="text-xs text-slate-500">They are signed out everywhere and use the new password next time.</p>
+        </form>
+      )}
+    </div>
+  );
+}
+
 export default function FamilyMembersPage() {
   const [toast, showToast] = useToast();
   const { currentUser } = useAuth();
@@ -29,9 +135,11 @@ export default function FamilyMembersPage() {
   const isAdult = membership?.role === 'adult';
   const invites = useInvites(isAdult ? family?.id : undefined);
   // kind: 'adult' | 'teen' (child 13+, own login) | 'young' (child under 13, managed profile, no login)
-  const blankForm = { displayName: '', kind: 'adult', email: '', password: '', confirmed13: false };
+  const blankForm = { displayName: '', kind: 'adult', email: '', username: '', password: '', confirmed13: false };
   const [form, setForm] = useState(blankForm);
   const [latestCode, setLatestCode] = useState(null);
+  // The child whose panel is open (adults on the family server only).
+  const [openChildId, setOpenChildId] = useState(null);
   // On the family server a child 13+ gets a login straight away instead of an invite.
   const directTeen = form.kind === 'teen' && invites.directChildLogins;
 
@@ -68,14 +176,19 @@ export default function FamilyMembersPage() {
       return;
     }
     if (directTeen) {
-      const added = await invites.addChildLogin({ displayName: form.displayName, email: form.email, password: form.password });
+      const added = await invites.addChildLogin({
+        displayName: form.displayName,
+        username: form.username,
+        email: form.email,
+        password: form.password,
+      });
       if (!added.ok) {
         showToast(added.message);
         return;
       }
       setLatestCode(null);
       setForm(blankForm);
-      showToast(`${form.displayName.trim()} can now sign in with ${form.email.trim()}`);
+      showToast(`${form.displayName.trim()} can now sign in as ${form.username.trim().toLowerCase()}`);
       reload();
       return;
     }
@@ -168,12 +281,12 @@ export default function FamilyMembersPage() {
             <section>
               <h2 className="text-lg font-bold">{family.name}</h2>
               <ul className="mt-3 space-y-2">
-                {members.map((member) => (
-                  <li key={member.user_id} className="flex items-center gap-3 rounded-xl border border-slate-100 p-3">
-                    <span className="flex size-10 items-center justify-center rounded-full bg-primary/10 font-bold text-primary">
-                      {member.display_name.slice(0, 1).toUpperCase()}
-                    </span>
-                    <div className="min-w-0 flex-1">
+                {members.map((member) => {
+                  // Adults on the family server open a child's panel by tapping their name.
+                  const canOpen = isAdult && invites.directChildLogins && member.role === 'child';
+                  const isOpen = canOpen && openChildId === member.user_id;
+                  const details = (
+                    <>
                       <p className="text-sm font-bold">
                         {member.display_name}
                         {member.user_id === currentUser?.id && <span className="ml-1 text-xs font-medium text-slate-400">(you)</span>}
@@ -181,16 +294,54 @@ export default function FamilyMembersPage() {
                       <p className="text-xs capitalize text-slate-500">
                         {member.role}
                         {member.managed && <span className="normal-case"> · managed profile, no login</span>}
+                        {isAdult && member.username && <span className="normal-case"> · signs in as {member.username}</span>}
                         {isAdult && member.needs_age_check && <span className="normal-case text-amber-700"> · age check needed</span>}
                       </p>
-                    </div>
-                    {isAdult && member.user_id !== currentUser?.id && (
-                      <button onClick={() => remove(member)} className="rounded-lg px-2 py-1 text-xs font-bold text-rose-600 hover:bg-rose-50">
-                        Remove
-                      </button>
-                    )}
-                  </li>
-                ))}
+                    </>
+                  );
+                  return (
+                    <li key={member.user_id} className="rounded-xl border border-slate-100 p-3">
+                      <div className="flex items-center gap-3">
+                        <span className="flex size-10 items-center justify-center rounded-full bg-primary/10 font-bold text-primary">
+                          {member.display_name.slice(0, 1).toUpperCase()}
+                        </span>
+                        {canOpen ? (
+                          <button
+                            onClick={() => setOpenChildId(isOpen ? null : member.user_id)}
+                            aria-expanded={isOpen}
+                            aria-label={`${member.display_name}: edit profile and login`}
+                            className="min-w-0 flex-1 text-left"
+                          >
+                            {details}
+                          </button>
+                        ) : (
+                          <div className="min-w-0 flex-1">{details}</div>
+                        )}
+                        {canOpen && (
+                          <span className="material-symbols-outlined text-slate-400" aria-hidden="true">{isOpen ? 'expand_less' : 'chevron_right'}</span>
+                        )}
+                        {isAdult && member.user_id !== currentUser?.id && (
+                          <button onClick={() => remove(member)} className="rounded-lg px-2 py-1 text-xs font-bold text-rose-600 hover:bg-rose-50">
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                      {isOpen && (
+                        <ChildPanel
+                          key={member.user_id}
+                          member={member}
+                          invites={invites}
+                          onDone={(message) => {
+                            showToast(message);
+                            setOpenChildId(null);
+                            reload();
+                          }}
+                          onError={showToast}
+                        />
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </section>
 
@@ -218,30 +369,7 @@ export default function FamilyMembersPage() {
                       Children under 13 don&rsquo;t get their own login. You manage their profile; chores, allowance and records can still be kept for them.
                     </p>
                   ) : directTeen ? (
-                    <>
-                      <input
-                        type="email"
-                        value={form.email}
-                        onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-                        placeholder="Email they will sign in with"
-                        aria-label="Child's sign-in email"
-                        required
-                        autoComplete="off"
-                        className={inputClass}
-                      />
-                      <input
-                        type="password"
-                        value={form.password}
-                        onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
-                        placeholder="Password for them (at least 8 characters)"
-                        aria-label="Child's password"
-                        required
-                        minLength={8}
-                        autoComplete="new-password"
-                        className={inputClass}
-                      />
-                      <p className="text-xs text-slate-500">Their account is ready straight away. Tell them their email and password.</p>
-                    </>
+                    <ChildLoginFields value={form} onChange={(patch) => setForm((f) => ({ ...f, ...patch }))} idPrefix="new-child" />
                   ) : (
                     <input
                       type="email"

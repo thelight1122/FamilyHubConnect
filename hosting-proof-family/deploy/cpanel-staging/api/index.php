@@ -89,12 +89,63 @@ function fhc_set_session_cookie(array $cfg, string $rawToken, int $lifetimeSec):
     ]);
 }
 
+// Usernames (children's sign-in when they have no email): lower case, 3 to 30
+// of a-z 0-9 . _ -, starting and ending with a letter or digit. Never contains '@',
+// which is how sign-in tells a username from an email.
+function fhc_normalize_username(string $raw): string
+{
+    return strtolower(trim($raw));
+}
+
+function fhc_valid_username(string $username): bool
+{
+    return (bool)preg_match('/^[a-z0-9][a-z0-9._-]{1,28}[a-z0-9]$/', $username);
+}
+
+// Is this email or username free? Both live in fhc_users.
+function fhc_login_taken(PDO $pdo, ?string $email, ?string $username, ?string $exceptUserId = null): ?string
+{
+    if ($email !== null) {
+        $s = $pdo->prepare('SELECT id FROM fhc_users WHERE email = ? AND id <> ? LIMIT 1');
+        $s->execute([$email, $exceptUserId ?? '']);
+        if ($s->fetch()) return 'An account with this email already exists.';
+    }
+    if ($username !== null) {
+        $s = $pdo->prepare('SELECT id FROM fhc_users WHERE username = ? AND id <> ? LIMIT 1');
+        $s->execute([$username, $exceptUserId ?? '']);
+        if ($s->fetch()) return 'That username is taken. Try another.';
+    }
+    return null;
+}
+
+// Validates the sign-in details an adult gives a child 13+: a username (required),
+// an optional email and a password. Ends the request with a 400/409 when invalid.
+function fhc_child_login_details(PDO $pdo, array $body, ?string $exceptUserId = null): array
+{
+    $username = fhc_normalize_username((string)($body['username'] ?? ''));
+    $email = strtolower(trim((string)($body['email'] ?? '')));
+    $password = (string)($body['password'] ?? '');
+    if (!fhc_valid_username($username)) {
+        fhc_json(400, ['ok' => false, 'message' => 'Choose a username of 3 to 30 letters, numbers, dots, dashes or underscores (no spaces).']);
+    }
+    if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        fhc_json(400, ['ok' => false, 'message' => 'That email address is not valid. Leave it empty if they have none.']);
+    }
+    if (strlen($password) < 8) {
+        fhc_json(400, ['ok' => false, 'message' => 'The password must be at least 8 characters.']);
+    }
+    $taken = fhc_login_taken($pdo, $email !== '' ? $email : null, $username, $exceptUserId);
+    if ($taken !== null) fhc_json(409, ['ok' => false, 'message' => $taken]);
+    return ['username' => $username, 'email' => $email !== '' ? $email : null, 'password_hash' => password_hash($password, PASSWORD_DEFAULT)];
+}
+
 function fhc_user_payload(array $row): array
 {
     return [
         'id' => $row['id'],
         'email' => $row['email'],
-        'display_name' => $row['display_name'] !== '' ? $row['display_name'] : $row['email'],
+        'username' => $row['username'] ?? null,
+        'display_name' => $row['display_name'] !== '' ? $row['display_name'] : ($row['email'] ?? $row['username'] ?? ''),
         'family_role' => $row['family_role'] === 'child' ? 'child' : 'adult',
         'avatar_url' => $row['avatar_url'] ?? '',
     ];
@@ -263,17 +314,19 @@ if (str_starts_with($path, '/api/auth/')) {
 
     if ($method === 'POST' && $path === '/api/auth/login') {
         $body = fhc_read_json_body();
-        $email = strtolower(trim((string)($body['email'] ?? '')));
+        // One field takes an email (has '@') or a username (never has '@').
+        $identifier = strtolower(trim((string)($body['identifier'] ?? $body['email'] ?? '')));
         $password = (string)($body['password'] ?? '');
+        $byColumn = str_contains($identifier, '@') ? 'email' : 'username';
 
         $stmt = $pdo->prepare(
-            'SELECT id, email, password_hash, display_name, family_role, avatar_url FROM fhc_users WHERE email = ? LIMIT 1'
+            "SELECT id, email, username, password_hash, display_name, family_role, avatar_url FROM fhc_users WHERE $byColumn = ? LIMIT 1"
         );
-        $stmt->execute([$email]);
+        $stmt->execute([$identifier]);
         $user = $stmt->fetch();
         // Managed child profiles have no password and can never sign in.
         if (!is_array($user) || $user['password_hash'] === null || !password_verify($password, (string)$user['password_hash'])) {
-            fhc_json(401, ['ok' => false, 'message' => 'Invalid email or password.']);
+            fhc_json(401, ['ok' => false, 'message' => 'Invalid email, username or password.']);
         }
         $ageCheck = $pdo->prepare('SELECT ' . FHC_AWAITING_AGE_CHECK_SQL . ' FROM fhc_users u WHERE u.id = ?');
         $ageCheck->execute([$user['id']]);
@@ -397,15 +450,22 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
         ];
 
         $membersStmt = $pdo->prepare(
-            "SELECT m.family_id, m.user_id, m.role, m.display_name, m.managed, m.age_confirmed_13_plus, m.joined_at AS created_at, u.avatar_url
+            "SELECT m.family_id, m.user_id, m.role, m.display_name, m.managed, m.age_confirmed_13_plus, m.joined_at AS created_at, u.avatar_url,
+                    u.username, u.email
              FROM fhc_family_members m
              INNER JOIN fhc_users u ON u.id = m.user_id
              WHERE m.family_id = ? AND m.status = 'active'
              ORDER BY m.joined_at ASC"
         );
         $membersStmt->execute([$familyId]);
-        $members = array_map(static function (array $r): array {
-            $r['role'] = $r['role'] === 'child' ? 'child' : 'adult';
+        // Adults see a child's sign-in details (to tell them or reset them); nobody else does.
+        $viewerIsAdult = $isAdultRole((string)$m['role']);
+        $members = array_map(static function (array $r) use ($viewerIsAdult): array {
+            $isChild = $r['role'] === 'child';
+            if (!$viewerIsAdult || !$isChild) {
+                unset($r['username'], $r['email']);
+            }
+            $r['role'] = $isChild ? 'child' : 'adult';
             $r['managed'] = (bool)$r['managed'];
             // Only a child with their own login can be waiting for an age check.
             $r['needs_age_check'] = $r['role'] === 'child' && !$r['managed'] && (int)$r['age_confirmed_13_plus'] === 0;
@@ -619,28 +679,16 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
             fhc_json(400, ['ok' => false, 'message' => 'Confirm the child is 13 or older. Children under 13 are added as a child profile with no login.']);
         }
         $childName = trim((string)($body['displayName'] ?? ''));
-        $childEmail = strtolower(trim((string)($body['email'] ?? '')));
-        $childPassword = (string)($body['password'] ?? '');
         if ($childName === '' || mb_strlen($childName) > 120) {
             fhc_json(400, ['ok' => false, 'message' => 'Give the child a name (1 to 120 characters).']);
         }
-        if (!filter_var($childEmail, FILTER_VALIDATE_EMAIL)) {
-            fhc_json(400, ['ok' => false, 'message' => 'Enter a valid email address for the child to sign in with.']);
-        }
-        if (strlen($childPassword) < 8) {
-            fhc_json(400, ['ok' => false, 'message' => 'The password must be at least 8 characters.']);
-        }
-        $check = $pdo->prepare('SELECT id FROM fhc_users WHERE email = ? LIMIT 1');
-        $check->execute([$childEmail]);
-        if ($check->fetch()) {
-            fhc_json(409, ['ok' => false, 'message' => 'An account with this email already exists.']);
-        }
+        $login = fhc_child_login_details($pdo, $body);
         $childId = bin2hex(random_bytes(16));
         $pdo->beginTransaction();
         try {
             $pdo->prepare(
-                "INSERT INTO fhc_users (id, email, password_hash, display_name, family_role) VALUES (?, ?, ?, ?, 'child')"
-            )->execute([$childId, $childEmail, password_hash($childPassword, PASSWORD_DEFAULT), $childName]);
+                "INSERT INTO fhc_users (id, email, username, password_hash, display_name, family_role) VALUES (?, ?, ?, ?, ?, 'child')"
+            )->execute([$childId, $login['email'], $login['username'], $login['password_hash'], $childName]);
             $pdo->prepare(
                 "INSERT INTO fhc_family_members
                    (family_id, user_id, role, display_name, status, managed, age_confirmed_13_plus, age_confirmed_at, age_confirmed_by_user_id)
@@ -651,7 +699,7 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
             $pdo->rollBack();
             fhc_json(500, ['ok' => false, 'message' => 'Could not create the child\'s account.']);
         }
-        fhc_json(201, ['ok' => true, 'id' => $childId, 'email' => $childEmail]);
+        fhc_json(201, ['ok' => true, 'id' => $childId, 'username' => $login['username'], 'email' => $login['email']]);
     }
 
     if ($method === 'POST' && preg_match('#^/api/family/invites/([a-f0-9]+)/revoke$#i', $path, $matches)) {
@@ -727,6 +775,97 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
         ]);
     }
 
+    // A child in the adult's family, or a 404. $extra narrows it (e.g. managed only).
+    $findChild = static function (string $familyId, string $childId, string $extra = '') use ($pdo): bool {
+        $s = $pdo->prepare(
+            "SELECT 1 FROM fhc_family_members
+             WHERE family_id = ? AND user_id = ? AND role = 'child' AND status = 'active' $extra"
+        );
+        $s->execute([$familyId, $childId]);
+        return (bool)$s->fetchColumn();
+    };
+
+    // An adult renames a child (managed profile or own login).
+    if ($method === 'POST' && preg_match('#^/api/family/members/([a-f0-9]+)/profile$#i', $path, $matches)) {
+        fhc_require_csrf($session);
+        $m = $getActiveMembership();
+        if ($m === null || !$isAdultRole((string)$m['role'])) fhc_json(403, ['ok' => false, 'message' => 'Only adults can edit a child\'s profile.']);
+        $childId = $matches[1];
+        if (!$findChild((string)$m['family_id'], $childId)) fhc_json(404, ['ok' => false, 'message' => 'Child not found in this family.']);
+        $body = fhc_read_json_body();
+        $name = trim((string)($body['displayName'] ?? ''));
+        if ($name === '' || mb_strlen($name) > 120) {
+            fhc_json(400, ['ok' => false, 'message' => 'Give the child a name (1 to 120 characters).']);
+        }
+        $pdo->beginTransaction();
+        try {
+            $pdo->prepare('UPDATE fhc_family_members SET display_name = ? WHERE family_id = ? AND user_id = ?')
+                ->execute([$name, $m['family_id'], $childId]);
+            $pdo->prepare('UPDATE fhc_users SET display_name = ? WHERE id = ?')->execute([$name, $childId]);
+            $pdo->commit();
+        } catch (Throwable) {
+            $pdo->rollBack();
+            fhc_json(500, ['ok' => false, 'message' => 'Could not update the profile.']);
+        }
+        fhc_json(200, ['ok' => true]);
+    }
+
+    // A managed child (no login) who has turned 13 gets their own login. The adult
+    // confirms the age and chooses the username, optional email and password.
+    if ($method === 'POST' && preg_match('#^/api/family/members/([a-f0-9]+)/login$#i', $path, $matches)) {
+        fhc_require_csrf($session);
+        $m = $getActiveMembership();
+        if ($m === null || !$isAdultRole((string)$m['role'])) fhc_json(403, ['ok' => false, 'message' => 'Only adults can set up a child\'s login.']);
+        $childId = $matches[1];
+        if (!$findChild((string)$m['family_id'], $childId, 'AND managed = 1')) {
+            fhc_json(404, ['ok' => false, 'message' => 'Child profile without a login not found in this family.']);
+        }
+        $body = fhc_read_json_body();
+        if (($body['confirmed13'] ?? false) !== true) {
+            fhc_json(400, ['ok' => false, 'message' => 'Confirm the child is 13 or older. Children under 13 cannot have a login.']);
+        }
+        $login = fhc_child_login_details($pdo, $body, $childId);
+        $pdo->beginTransaction();
+        try {
+            $pdo->prepare("UPDATE fhc_users SET email = ?, username = ?, password_hash = ?, family_role = 'child' WHERE id = ?")
+                ->execute([$login['email'], $login['username'], $login['password_hash'], $childId]);
+            $pdo->prepare(
+                'UPDATE fhc_family_members
+                 SET managed = 0, age_confirmed_13_plus = 1, age_confirmed_at = UTC_TIMESTAMP(), age_confirmed_by_user_id = ?
+                 WHERE family_id = ? AND user_id = ?'
+            )->execute([$userId, $m['family_id'], $childId]);
+            $pdo->commit();
+        } catch (Throwable) {
+            $pdo->rollBack();
+            fhc_json(500, ['ok' => false, 'message' => 'Could not set up the login.']);
+        }
+        fhc_json(200, ['ok' => true, 'username' => $login['username'], 'email' => $login['email']]);
+    }
+
+    // An adult sets a new password for a child who has a login, and signs them out everywhere.
+    if ($method === 'POST' && preg_match('#^/api/family/members/([a-f0-9]+)/password$#i', $path, $matches)) {
+        fhc_require_csrf($session);
+        $m = $getActiveMembership();
+        if ($m === null || !$isAdultRole((string)$m['role'])) fhc_json(403, ['ok' => false, 'message' => 'Only adults can reset a child\'s password.']);
+        $childId = $matches[1];
+        if (!$findChild((string)$m['family_id'], $childId, 'AND managed = 0')) {
+            fhc_json(404, ['ok' => false, 'message' => 'Child with a login not found in this family.']);
+        }
+        $body = fhc_read_json_body();
+        $password = (string)($body['password'] ?? '');
+        if (strlen($password) < 8) fhc_json(400, ['ok' => false, 'message' => 'The password must be at least 8 characters.']);
+        $pdo->beginTransaction();
+        try {
+            $pdo->prepare('UPDATE fhc_users SET password_hash = ? WHERE id = ?')->execute([password_hash($password, PASSWORD_DEFAULT), $childId]);
+            $pdo->prepare('DELETE FROM fhc_sessions WHERE user_id = ?')->execute([$childId]);
+            $pdo->commit();
+        } catch (Throwable) {
+            $pdo->rollBack();
+            fhc_json(500, ['ok' => false, 'message' => 'Could not reset the password.']);
+        }
+        fhc_json(200, ['ok' => true]);
+    }
+
     // An adult settles the age check for a child login made before the 13+ rule:
     // confirm they are 13 or older (keeps the login), or record that they are
     // under 13, which turns the account into a managed profile with no login.
@@ -764,7 +903,7 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
         }
         $pdo->beginTransaction();
         try {
-            $pdo->prepare("UPDATE fhc_users SET email = NULL, password_hash = NULL, family_role = 'child' WHERE id = ?")
+            $pdo->prepare("UPDATE fhc_users SET email = NULL, username = NULL, password_hash = NULL, family_role = 'child' WHERE id = ?")
                 ->execute([$targetUserId]);
             $pdo->prepare('UPDATE fhc_family_members SET managed = 1, age_confirmed_13_plus = 0 WHERE family_id = ? AND user_id = ?')
                 ->execute([$m['family_id'], $targetUserId]);

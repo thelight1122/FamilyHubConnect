@@ -2,13 +2,14 @@ import { runtimeConfig } from '../config/runtime';
 import { apiRequest } from './apiClient';
 import { supabase } from './supabase';
 import type { FamilyRole } from '../context/auth-context';
-import { addManagedChild, createChildLogin } from '../hooks/useInvites';
+import { addManagedChild, createChildLogin, normalizeUsername } from '../hooks/useInvites';
 
 export interface OnboardingDraft {
   account?: { name?: string; email?: string };
   familyName?: string;
   // role 'child' with under13 → managed profile (no login); otherwise child invites need confirmed13.
-  members?: { name: string; email: string; role: FamilyRole; under13?: boolean; confirmed13?: boolean }[];
+  // username: a child 13+'s sign-in on the family server (not secret; the password never goes in the draft).
+  members?: { name: string; email: string; username?: string; role: FamilyRole; under13?: boolean; confirmed13?: boolean }[];
   values?: string[];
   rules?: string[];
 }
@@ -20,7 +21,7 @@ export interface CreatedInvite {
 }
 
 export type FinishResult =
-  | { ok: true; familyName: string; invites: CreatedInvite[]; profiles: string[]; accounts: { name: string; email: string }[] }
+  | { ok: true; familyName: string; invites: CreatedInvite[]; profiles: string[]; accounts: { name: string; username: string }[] }
   | { ok: false; message: string; step: 'family' | 'constitution' | 'invites' };
 
 // On the family server a child 13+ gets a login straight away; their passwords
@@ -74,7 +75,7 @@ export async function finishOnboarding(
 
     const invites: CreatedInvite[] = [];
     const profiles: string[] = [];
-    const accounts: { name: string; email: string }[] = [];
+    const accounts: { name: string; username: string }[] = [];
     for (const member of draft.members ?? []) {
       const name = member.name.trim();
       if (!name) continue;
@@ -88,10 +89,13 @@ export async function finishOnboarding(
       }
       if (isTeen(member)) {
         if (!existingNames.has(name)) {
-          const added = await createChildLogin({ displayName: name, email: member.email, password: teenPasswords[name] ?? '' }, csrfToken);
+          const added = await createChildLogin(
+            { displayName: name, username: member.username ?? '', email: member.email, password: teenPasswords[name] ?? '' },
+            csrfToken
+          );
           if (!added.ok) return { ok: false, step: 'invites', message: `${name}: ${added.message}` };
         }
-        accounts.push({ name, email: member.email.trim() });
+        accounts.push({ name, username: normalizeUsername(member.username ?? '') });
         continue;
       }
       const already = pending.find((p) => p.display_name === name);

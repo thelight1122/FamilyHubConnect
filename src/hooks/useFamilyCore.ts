@@ -10,6 +10,9 @@ type Member = Pick<Tables<'family_members'>, 'family_id' | 'user_id' | 'role' | 
   avatar_url?: string;
   // PHP API only: a child login from before the 13+ rule that no adult has age-checked yet.
   needs_age_check?: boolean;
+  // PHP API, adults viewing a child only: the child's sign-in details.
+  username?: string | null;
+  email?: string | null;
 };
 type Membership = Pick<Tables<'family_members'>, 'family_id' | 'role' | 'display_name'> & { families: Family | null };
 type Chore = Pick<Tables<'chores'>, 'id' | 'family_id' | 'title' | 'assigned_to' | 'points' | 'completed_at' | 'created_at'> & {

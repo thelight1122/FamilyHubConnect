@@ -120,7 +120,20 @@ export default function useInvites(familyId: string | undefined) {
       addChildProfile,
       // Children 13+ are created directly with a login; no invite.
       directChildLogins: true,
-      addChildLogin: (details: { displayName: string; email: string; password: string }) => createChildLogin(details, csrfToken),
+      addChildLogin: (details: ChildLoginDetails & { displayName: string }) => createChildLogin(details, csrfToken),
+      // The child page: rename, give a managed child who turned 13 a login, reset a password.
+      renameChild: async (userId: string, displayName: string): Promise<LiveResult> => {
+        const { ok, data } = await apiRequest(`/api/family/members/${userId}/profile`, { method: 'POST', body: { displayName: displayName.trim() }, csrfToken });
+        return ok ? { ok: true } : failed(data.message ?? 'Could not update the profile.');
+      },
+      setUpChildLogin: async (userId: string, details: ChildLoginDetails): Promise<LiveResult> => {
+        const { ok, data } = await apiRequest(`/api/family/members/${userId}/login`, { method: 'POST', body: loginBody(details), csrfToken });
+        return ok ? { ok: true } : failed(data.message ?? 'Could not set up the login.');
+      },
+      resetChildPassword: async (userId: string, password: string): Promise<LiveResult> => {
+        const { ok, data } = await apiRequest(`/api/family/members/${userId}/password`, { method: 'POST', body: { password }, csrfToken });
+        return ok ? { ok: true } : failed(data.message ?? 'Could not reset the password.');
+      },
       revokeInvite: async (id: string): Promise<LiveResult> => {
         const { ok, data } = await apiRequest(`/api/family/invites/${id}/revoke`, { method: 'POST', csrfToken });
         if (!ok) return failed(data.message ?? 'Could not revoke invite.');
@@ -154,6 +167,9 @@ export default function useInvites(familyId: string | undefined) {
     // The Supabase backend (CI and local only) cannot create another person's login from the browser, so children 13+ still get an invite there.
     directChildLogins: false,
     addChildLogin: async (): Promise<LiveResult & { id?: string }> => failed('Creating a child’s login needs the family server.'),
+    renameChild: async (): Promise<LiveResult> => failed('Editing a child’s profile needs the family server.'),
+    setUpChildLogin: async (): Promise<LiveResult> => failed('Creating a child’s login needs the family server.'),
+    resetChildPassword: async (): Promise<LiveResult> => failed('Resetting a child’s password needs the family server.'),
     // The Supabase backend never reports a pending age check (see needs_age_check).
     settleChildAge: async (): Promise<LiveResult> => failed('Age checks are handled by the family server.'),
     revokeInvite: (id: string) => query.write((db) => db.from('family_invites').update({ revoked_at: new Date().toISOString() }).eq('id', id)),
@@ -186,17 +202,36 @@ export async function addManagedChild(
   return { ok: true, id: data };
 }
 
+// Sign-in details an adult gives a child 13+: a username (required, for children
+// without an email), an optional email and a password.
+export interface ChildLoginDetails {
+  username: string;
+  email?: string;
+  password: string;
+}
+
+// Usernames: 3 to 30 of a-z 0-9 . _ -, starting and ending with a letter or digit (the server checks too).
+export const USERNAME_PATTERN = '[a-z0-9][a-z0-9._\\-]{1,28}[a-z0-9]';
+export const normalizeUsername = (raw: string) => raw.trim().toLowerCase();
+
+const loginBody = (details: ChildLoginDetails) => ({
+  username: normalizeUsername(details.username),
+  email: (details.email ?? '').trim(),
+  password: details.password,
+  confirmed13: true,
+});
+
 // A child 13+ gets their own login straight away (family server only): the adult
 // confirms the age and picks the starting password. The password is never stored here.
 export async function createChildLogin(
-  details: { displayName: string; email: string; password: string },
+  details: ChildLoginDetails & { displayName: string },
   csrfToken?: string | null
 ): Promise<LiveResult & { id?: string }> {
   const name = details.displayName.trim();
   if (!name) return failed('Give the child a name.');
   const { ok, data } = await apiRequest<{ id: string }>('/api/family/children/login', {
     method: 'POST',
-    body: { displayName: name, email: details.email.trim(), password: details.password, confirmed13: true },
+    body: { displayName: name, ...loginBody(details) },
     csrfToken,
   });
   if (!ok) return failed(data.message ?? 'Could not create the child’s account.');
