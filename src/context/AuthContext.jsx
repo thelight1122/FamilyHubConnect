@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import AuthContext from './auth-context';
 import { runtimeConfig } from '../config/runtime';
-import { supabase } from '../lib/supabase';
 
 const getRoleFromUser = (user, fallbackRole = 'adult') =>
   (user?.family_role ?? user?.user_metadata?.family_role) === 'child' ? 'child' : fallbackRole;
@@ -26,24 +24,12 @@ async function apiJson(path, { method = 'GET', body, csrfToken } = {}) {
   return { ok: response.ok && data.ok !== false, status: response.status, data };
 }
 
-const recoveryKey = 'fhc_password_recovery';
-const recoveryIsActive = (user) => {
-  try {
-    const recovery = JSON.parse(sessionStorage.getItem(recoveryKey) || 'null');
-    return Boolean(user && recovery?.userId === user.id && recovery.expiresAt > Date.now());
-  } catch {
-    return false;
-  }
-};
-
 export function AuthProvider({ children }) {
-  const navigate = useNavigate();
   const [isLoggedIn, setIsLoggedIn] = useState(() => localStorage.getItem('fhc_logged_in') === 'true');
   const [role, setRole] = useState(() => localStorage.getItem('fhc_user_role') || null);
   const [sessionUser, setSessionUser] = useState(null);
   const [csrfToken, setCsrfToken] = useState(null);
-  const [authReady, setAuthReady] = useState(runtimeConfig.authMode !== 'supabase' && runtimeConfig.authMode !== 'api');
-  const [passwordRecovery, setPasswordRecovery] = useState(false);
+  const [authReady, setAuthReady] = useState(runtimeConfig.authMode !== 'api');
 
   useEffect(() => {
     if (runtimeConfig.authMode !== 'api') return undefined;
@@ -80,54 +66,6 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
-  useEffect(() => {
-    if (runtimeConfig.authMode !== 'supabase' || !supabase) return undefined;
-
-    let isMounted = true;
-    supabase.auth.getSession().then(({ data }) => {
-      if (!isMounted) return;
-      const user = data.session?.user ?? null;
-      const nextRole = getRoleFromUser(user, localStorage.getItem('fhc_user_role') || 'adult');
-      const recovering = recoveryIsActive(user);
-
-      setSessionUser(user);
-      setRole(user ? nextRole : null);
-      setPasswordRecovery(recovering);
-      setIsLoggedIn(Boolean(user) && !recovering);
-      setAuthReady(true);
-      if (recovering) navigate('/reset-password', { replace: true });
-    });
-
-    const { data: subscription } = supabase.auth.onAuthStateChange((event, session) => {
-      const user = session?.user ?? null;
-      const nextRole = getRoleFromUser(user, localStorage.getItem('fhc_user_role') || 'adult');
-      if (event === 'PASSWORD_RECOVERY' && user) {
-        sessionStorage.setItem(recoveryKey, JSON.stringify({ userId: user.id, expiresAt: Date.now() + 15 * 60 * 1000 }));
-      }
-      if (!user) sessionStorage.removeItem(recoveryKey);
-      const recovering = recoveryIsActive(user);
-
-      setSessionUser(user);
-      setRole(user ? nextRole : null);
-      setPasswordRecovery(recovering);
-      setIsLoggedIn(Boolean(user) && !recovering);
-      setAuthReady(true);
-      if (recovering) navigate('/reset-password', { replace: true });
-
-      if (user) {
-        localStorage.setItem('fhc_user_role', nextRole);
-      } else {
-        localStorage.removeItem('fhc_logged_in');
-        localStorage.removeItem('fhc_user_role');
-      }
-    });
-
-    return () => {
-      isMounted = false;
-      subscription.subscription.unsubscribe();
-    };
-  }, [navigate]);
-
   const currentUser = useMemo(() => {
     if (!isLoggedIn) return null;
 
@@ -160,21 +98,6 @@ export function AuthProvider({ children }) {
       }
     }
 
-    if (runtimeConfig.authMode === 'supabase' && supabase) {
-      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-      if (error) {
-        return { ok: false, message: error.message };
-      }
-
-      const nextRole = getRoleFromUser(data.user, selectedRole);
-      localStorage.setItem('fhc_user_role', nextRole);
-      localStorage.removeItem('fhc_logged_in');
-      setSessionUser(data.user);
-      setRole(nextRole);
-      setIsLoggedIn(Boolean(data.user));
-      return { ok: Boolean(data.user) };
-    }
-
     if (!runtimeConfig.mockAuthEnabled) {
       return { ok: false, message: 'Sign-in is not configured for this deployment yet.' };
     }
@@ -189,7 +112,7 @@ export function AuthProvider({ children }) {
   
   // Creates an account. When the project requires email confirmation there is
   // no session yet: the person confirms by email, then signs in.
-  const signUp = useCallback(async ({ email, password, displayName, redirectTo }) => {
+  const signUp = useCallback(async ({ email, password, displayName }) => {
     if (runtimeConfig.authMode === 'api') {
       try {
         const { ok, data } = await apiJson('/api/auth/signup', {
@@ -212,48 +135,17 @@ export function AuthProvider({ children }) {
       }
     }
 
-    if (runtimeConfig.authMode !== 'supabase' || !supabase) {
-      return { ok: false, message: 'Sign-up needs a live Supabase project.' };
-    }
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: { data: { display_name: displayName }, emailRedirectTo: redirectTo },
-    });
-    if (error) return { ok: false, message: error.message };
-    return { ok: true, needsConfirmation: !data.session };
+    return { ok: false, message: 'Sign-up is not configured for this deployment yet.' };
   }, []);
 
-  const requestPasswordReset = useCallback(async (email) => {
-    if (runtimeConfig.authMode !== 'supabase' || !supabase) {
-      return { ok: false, message: 'Password recovery needs a configured sign-in service.' };
-    }
-    try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-        redirectTo: `${window.location.origin}/reset-password`,
-      });
-      return error ? { ok: false, message: 'Could not send the reset email. Wait a moment and try again.' } : { ok: true };
-    } catch {
-      return { ok: false, message: 'Could not reach the sign-in service. Check your connection and try again.' };
-    }
-  }, []);
+  // Password reset by email is not built on the family server yet.
+  const requestPasswordReset = useCallback(async () => (
+    { ok: false, message: 'Password reset by email is not available yet. Ask a family adult or contact support.' }
+  ), []);
 
-  const updateRecoveredPassword = useCallback(async (password) => {
-    if (!supabase || !passwordRecovery || !recoveryIsActive(sessionUser)) {
-      return { ok: false, message: 'This recovery session has expired. Request a new reset email.' };
-    }
-    if (password.length < 8) return { ok: false, message: 'Use at least 8 characters for your new password.' };
-    try {
-      const { error } = await supabase.auth.updateUser({ password });
-      if (error) return { ok: false, message: 'Could not update the password. Choose a different password or request a new reset email.' };
-      sessionStorage.removeItem(recoveryKey);
-      setPasswordRecovery(false);
-      setIsLoggedIn(true);
-      return { ok: true };
-    } catch {
-      return { ok: false, message: 'Could not update the password. Check your connection and try again.' };
-    }
-  }, [passwordRecovery, sessionUser]);
+  const updateRecoveredPassword = useCallback(async () => (
+    { ok: false, message: 'Password reset by email is not available yet.' }
+  ), []);
 
   // Records the family role on the account so the right (adult or child)
   // screens load. Access itself is decided by the database, not this value.
@@ -272,13 +164,6 @@ export function AuthProvider({ children }) {
       return;
     }
 
-    if (runtimeConfig.authMode !== 'supabase' || !supabase) return;
-    const { data } = await supabase.auth.updateUser({ data: { family_role: familyRole } });
-    if (data?.user) {
-      localStorage.setItem('fhc_user_role', familyRole);
-      setSessionUser(data.user);
-      setRole(familyRole);
-    }
   }, [csrfToken]);
 
   const saveAvatar = useCallback(async (avatarUrl) => {
@@ -310,13 +195,9 @@ export function AuthProvider({ children }) {
   const logout = useCallback(async () => { 
     if (runtimeConfig.authMode === 'api') {
       await apiJson('/api/auth/logout', { method: 'POST', csrfToken }).catch(() => {});
-    } else if (runtimeConfig.authMode === 'supabase' && supabase) {
-      await supabase.auth.signOut();
     }
 
     localStorage.removeItem('fhc_logged_in'); 
-    sessionStorage.removeItem(recoveryKey);
-    setPasswordRecovery(false);
     localStorage.removeItem('fhc_user_role');
     setCsrfToken(null);
     setSessionUser(null);
@@ -326,7 +207,7 @@ export function AuthProvider({ children }) {
 
   const contextValue = useMemo(() => ({
     authReady,
-    passwordRecovery,
+    passwordRecovery: false,
     authMode: runtimeConfig.authMode,
     isLoggedIn, 
     login, 
@@ -340,10 +221,9 @@ export function AuthProvider({ children }) {
     role,
     mockAuthEnabled: runtimeConfig.mockAuthEnabled,
     apiAuthEnabled: runtimeConfig.authMode === 'api',
-    liveAuthEnabled: runtimeConfig.authMode === 'api' || runtimeConfig.authMode === 'supabase',
-    supabaseAuthEnabled: runtimeConfig.authMode === 'supabase',
+    liveAuthEnabled: runtimeConfig.authMode === 'api',
     csrfToken,
-  }), [authReady, passwordRecovery, isLoggedIn, login, requestPasswordReset, updateRecoveredPassword, signUp, setFamilyRole, saveAvatar, logout, currentUser, role, csrfToken]);
+  }), [authReady, isLoggedIn, login, requestPasswordReset, updateRecoveredPassword, signUp, setFamilyRole, saveAvatar, logout, currentUser, role, csrfToken]);
 
   return (
     <AuthContext.Provider value={contextValue}>

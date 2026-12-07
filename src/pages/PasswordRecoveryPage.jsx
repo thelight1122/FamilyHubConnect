@@ -8,7 +8,7 @@ const inputClass = 'w-full rounded-xl border border-slate-300 px-4 py-3 focus:bo
 export default function PasswordRecoveryPage() {
   const reset = useLocation().pathname === '/reset-password';
   const navigate = useNavigate();
-  const { authReady, passwordRecovery, supabaseAuthEnabled, requestPasswordReset, updateRecoveredPassword } = useAuth();
+  const { authReady, requestPasswordReset, updateRecoveredPassword } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
@@ -38,14 +38,14 @@ export default function PasswordRecoveryPage() {
     }
   };
 
-  const expired = reset && authReady && !passwordRecovery;
-  const available = supabaseAuthEnabled && (!reset || (authReady && passwordRecovery));
+  const expired = false;
+  const available = false; // Password reset by email is not built on the family server yet.
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
       <div className="w-full max-w-md space-y-5 rounded-2xl bg-white p-6 shadow-lg">
         <h1 className="text-2xl font-bold text-slate-900">{reset ? 'Choose a new password' : 'Reset your password'}</h1>
-        {!supabaseAuthEnabled && <p role="status">Password recovery needs a configured sign-in service.</p>}
+        <p role="status">Password reset by email is not available yet. Ask a family adult to reset it, or contact support.</p>
         {reset && !authReady && <p role="status">Checking your recovery link…</p>}
         {expired && <p role="alert">This recovery link is missing or expired. <Link className="font-semibold text-primary underline" to="/forgot-password">Request a new reset email</Link>.</p>}
         {sent ? (

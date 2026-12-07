@@ -33,17 +33,9 @@ Write-Host "==> Building Family Hub Connect (mode=$BuildMode, auth=api)..."
 Push-Location $repoRoot
 $prevAuthProvider = $env:VITE_AUTH_PROVIDER
 $prevMockAuth = $env:VITE_ENABLE_MOCK_AUTH
-$prevSupabaseUrl = $env:VITE_SUPABASE_URL
-$prevSupabaseKey = $env:VITE_SUPABASE_ANON_KEY
 try {
     $env:VITE_AUTH_PROVIDER = 'api'
     $env:VITE_ENABLE_MOCK_AUTH = 'false'
-    # The cPanel release talks only to the PHP API. Override any Supabase test
-    # settings from a local .env so they are never baked into the bundle.
-    # ('none', not '': an empty value deletes the variable in PowerShell and
-    # Vite would fall back to .env.) runtime.ts treats a non-http(s) URL as unset.
-    $env:VITE_SUPABASE_URL = 'none'
-    $env:VITE_SUPABASE_ANON_KEY = 'none'
     if ($BuildMode -eq 'production') {
         & npm run build
     } else {
@@ -55,8 +47,6 @@ try {
 } finally {
     $env:VITE_AUTH_PROVIDER = $prevAuthProvider
     $env:VITE_ENABLE_MOCK_AUTH = $prevMockAuth
-    $env:VITE_SUPABASE_URL = $prevSupabaseUrl
-    $env:VITE_SUPABASE_ANON_KEY = $prevSupabaseKey
     Pop-Location
 }
 
@@ -65,14 +55,13 @@ if (-not (Test-Path $distDir)) {
     throw "Expected build output directory not found: $distDir"
 }
 
-# Refuse to package a bundle that still carries a Supabase project address or
-# key. (The supabase-js library itself contains a generic '*.supabase.co'
-# pattern, so look for a real project host or a Supabase-issued JWT instead.)
+# The app talks only to the PHP API. Refuse to package a build that mentions
+# the old hosted backend (its library, address or keys) anywhere.
 $leaks = Get-ChildItem -Path $distDir -Recurse -File |
-    Select-String -Pattern 'https://[a-z0-9]{20}\.supabase\.co', 'eyJpc3MiOiJzdXBhYmFzZSI' -List |
+    Select-String -Pattern 'supabase' -List |
     ForEach-Object Path
 if ($leaks) {
-    throw "Build contains a Supabase project address or key in: $($leaks -join ', ')"
+    throw "Build mentions an outside backend (supabase) in: $($leaks -join ', ')"
 }
 
 if (Test-Path $releaseDir) {

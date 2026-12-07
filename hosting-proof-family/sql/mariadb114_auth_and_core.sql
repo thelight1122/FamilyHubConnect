@@ -1,5 +1,5 @@
 -- Family Hub Connect — MariaDB 11.4 Auth, Sessions, Family Core & Invites Schema
--- Zero-Supabase native schema for Namecheap shared cPanel hosting.
+-- Native MariaDB schema for Namecheap shared cPanel hosting.
 -- Apply with the least-privilege Migration User (<cpanel>_fhc_mig).
 -- Runtime user (<cpanel>_fhc_app) only needs SELECT, INSERT, UPDATE, DELETE.
 

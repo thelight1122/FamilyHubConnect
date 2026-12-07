@@ -25,7 +25,7 @@ export default function HealthPage() {
   const [toast, showToast] = useToast();
   const { family, membership, members } = useFamilyCore();
   const health = useHealth(family?.id);
-  const { currentUser, supabaseAuthEnabled } = useAuth();
+  const { currentUser, apiAuthEnabled } = useAuth();
   const myId = currentUser?.id;
   const isAdult = membership?.role === 'adult';
 
@@ -40,7 +40,7 @@ export default function HealthPage() {
   const [medForm, setMedForm] = useState({ name: '', dose: '', schedule: '' });
 
   const handleSave = async () => {
-    if (supabaseAuthEnabled) {
+    if (apiAuthEnabled) {
       if (!health.live || !subject) {
         showToast(FAMILY_NOT_READY);
         return;
@@ -252,7 +252,7 @@ export default function HealthPage() {
             {/* Save button */}
             <button
               onClick={handleSave}
-              disabled={supabaseAuthEnabled && !(health.live && subject)}
+              disabled={apiAuthEnabled && !(health.live && subject)}
               className="disabled:opacity-50 mt-4 w-full bg-primary hover:bg-primary/90 text-white font-bold py-3 rounded-xl transition-colors shadow-sm"
             >
               Save Log

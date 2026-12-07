@@ -14,7 +14,7 @@ export default function ConstitutionPage() {
   const [toast, showToast] = useToast();
   const { family, membership, members } = useFamilyCore();
   const constitution = useConstitution(family?.id);
-  const { supabaseAuthEnabled } = useAuth();
+  const { apiAuthEnabled } = useAuth();
   const isAdult = membership?.role === 'adult';
 
   const [isProposeModalOpen, setIsProposeModalOpen] = useState(false);
@@ -40,7 +40,7 @@ export default function ConstitutionPage() {
       showToast('Please draft an amendment proposal');
       return;
     }
-    if (supabaseAuthEnabled) {
+    if (apiAuthEnabled) {
       if (!constitution.live) {
         showToast(FAMILY_NOT_READY);
         return;
@@ -296,7 +296,7 @@ export default function ConstitutionPage() {
             <div className="mt-8">
               <button 
                 onClick={handleSubmitProposal}
-                disabled={supabaseAuthEnabled && !constitution.live}
+                disabled={apiAuthEnabled && !constitution.live}
                 className="disabled:opacity-50 w-full bg-primary hover:bg-primary-dark text-white font-bold py-3.5 rounded-xl transition-all shadow-lg active:scale-[0.98]"
               >
                 Submit Proposal

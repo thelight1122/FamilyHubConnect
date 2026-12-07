@@ -24,3 +24,6 @@ Record conventions, ownership, risks, and useful reference information for this 
 
 ## 2026-12-07 — Age check for existing child logins (Claude Code, Verus)
 - `more/FamilyMembersPage.jsx`: adults see "Confirm your children's ages" for members with `needs_age_check`, with "They're 13 or older" / "They're under 13" (the latter asks for confirmation; it removes the child's login). Only the PHP API reports `needs_age_check`; with Supabase the section never shows.
+
+## 2026-12-07 — Supabase removed (Claude Code, Verus)
+- Pages no longer read `supabaseAuthEnabled`. Health, Constitution, Timeline, Locker Room, Pet Hub and Team Chat now gate live saves on `apiAuthEnabled` (before, on the PHP API they showed success without saving, e.g. "Health event logged!"). Loans, Family Court and Creator Studio have no endpoint and stay previews. Password reset by email says it is not available yet.

@@ -11,8 +11,8 @@ export default function SignUpPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const next = searchParams.get('next')?.startsWith('/') ? searchParams.get('next') : null;
-  const { signUp, apiAuthEnabled, supabaseAuthEnabled } = useAuth();
-  const liveAuthEnabled = apiAuthEnabled || supabaseAuthEnabled;
+  const { signUp, apiAuthEnabled } = useAuth();
+  const liveAuthEnabled = apiAuthEnabled;
   const [form, setForm] = useState({ displayName: '', email: '', password: '' });
   const [message, setMessage] = useState(null);
   const [confirmSent, setConfirmSent] = useState(false);

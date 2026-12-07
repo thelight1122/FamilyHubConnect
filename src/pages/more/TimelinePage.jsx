@@ -149,7 +149,7 @@ export default function TimelinePage() {
   const [toast, showToast] = useToast();
   const { family, members } = useFamilyCore();
   const timeline = useTimeline(family?.id);
-  const { supabaseAuthEnabled } = useAuth();
+  const { apiAuthEnabled } = useAuth();
   const photoPath = (row) => row.kind === 'memory' && row.visibility === 'family'
     && family?.id && row.photo_path?.startsWith(`${family.id}/`) ? row.photo_path : null;
   const photos = useMediaLinks(timeline.entries.map(photoPath), `${family?.id}/${timeline.userId}`);
@@ -285,7 +285,7 @@ export default function TimelinePage() {
       {/* Floating Action Button */}
       <button
         onClick={() => (timeline.live ? setComposing(true) : showToast('Sign in to a live family to add moments.'))}
-        disabled={supabaseAuthEnabled && !timeline.live}
+        disabled={apiAuthEnabled && !timeline.live}
         aria-label="Add a moment"
         className="disabled:opacity-50 fixed bottom-28 right-6 w-14 h-14 rounded-full bg-primary text-white shadow-lg shadow-primary/30 flex items-center justify-center hover:scale-105 active:scale-95 transition-transform z-30"
       >

@@ -10,8 +10,8 @@ export default function LoginPage() {
   const [searchParams] = useSearchParams();
   // Where to go after signing in, e.g. back to an invite link. Only same-site paths.
   const next = searchParams.get('next')?.startsWith('/') ? searchParams.get('next') : null;
-  const { login, authMode, mockAuthEnabled, apiAuthEnabled, supabaseAuthEnabled } = useAuth();
-  const liveAuthEnabled = apiAuthEnabled || supabaseAuthEnabled;
+  const { login, authMode, mockAuthEnabled, apiAuthEnabled } = useAuth();
+  const liveAuthEnabled = apiAuthEnabled;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [selectedRole, setSelectedRole] = useState('adult'); // 'adult' or 'child'

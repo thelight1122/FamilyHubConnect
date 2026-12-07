@@ -8,7 +8,7 @@ import useFamilyCore from '../../hooks/useFamilyCore';
 import useFinance, { formatCents } from '../../hooks/useFinance';
 import Toast from '../../components/Toast';
 
-// Supabase-backed Family Bank: ledger, wallets and loan approvals.
+// Family Bank: ledger, wallets and loan approvals (preview until the family server has a bank endpoint).
 // The PHP/MariaDB backend uses the allowance wallet in FinancePage instead.
 export default function FamilyBankPage() {
   const navigate = useNavigate();

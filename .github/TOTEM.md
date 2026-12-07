@@ -22,3 +22,6 @@ Record conventions, ownership, risks, and useful reference information for this 
 - `workflows/ci.yml` job `mariadb-api` runs the production backend (PHP API on MariaDB 11.4) via `hosting-proof-family/tests/mariadb-api/run.sh`. PHP comes from `shivammathur/setup-php@v2` at 8.5 with pdo_mysql and mbstring, matching cPanel staging. `run.sh` starts its own MariaDB container with `docker run`, so the job needs Docker on the runner (ubuntu-24.04 has it).
 - First passing run: 47902759766 (2026-12-07), 32/32 and 36/36.
 - First full run on `main`: 47904701204 at `62e6dd7` (2026-12-07), all jobs green. Note: `concurrency.cancel-in-progress` cancels an older `main` run when a newer merge lands, so a cancelled `main` run during back-to-back merges is expected, not a failure.
+
+## 2026-12-07 — Supabase removed (Claude Code, Verus)
+- The `database` job (local Supabase, `supabase test db`, type diff, `test:e2e:live`) is removed with `supabase/`, `e2e-live/` and `playwright.live.config.js`. The project runs only on the PHP API with MariaDB; backend coverage is the `mariadb-api` job. The live-browser notes above are history.

@@ -18,7 +18,7 @@ const entryLabels = {
 
 export default function FinancePage() {
   const { apiAuthEnabled } = useAuth();
-  // The allowance wallet runs on the PHP API; Supabase keeps the Family Bank (ledger and loans).
+  // The allowance wallet runs on the PHP API; the Family Bank (ledger and loans) is a preview until it has an endpoint.
   return apiAuthEnabled ? <AllowanceWalletPage /> : <FamilyBankPage />;
 }
 

@@ -33,7 +33,7 @@ export default function TeamChatPage() {
   const nameOf = (userId) => members.find((m) => m.user_id === userId)?.display_name ?? 'Family member';
   const live = sports.live && Boolean(team);
   // Prototype mode (no live project) keeps messages on this screen only.
-  const prototype = !useAuth().supabaseAuthEnabled;
+  const prototype = !useAuth().apiAuthEnabled;
   const nextEvent = sports.events.find((e) => e.team_id === team?.id);
 
   const messages = !prototype
