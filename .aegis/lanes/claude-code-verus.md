@@ -65,3 +65,14 @@ Uncertainty / open:
 - Supabase backend not changed (not used in production).
 - Children paused by this change see only the sign-in error; their parent has to open the Family page. No email is sent.
 - Test scripts kept in the session scratchpad, not the repo.
+
+## 2026-12-07 — MariaDB API test suites (Claude Code, Verus)
+
+Work:
+- Moved the two MariaDB API test scripts from the session scratchpad into `hosting-proof-family/tests/mariadb-api/` with a self-contained runner (`run.sh`). Resolves the "test script not in the repo" open item.
+
+Verification:
+- `bash hosting-proof-family/tests/mariadb-api/run.sh` from the repo: 32/32 and 36/36, exit 0, container and PHP server cleaned up. A deliberate failing check makes the suite exit 1.
+
+Uncertainty / open:
+- Not wired into CI; run by hand. Only run on Windows (Git Bash); written to also work on Linux/macOS.

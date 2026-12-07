@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Runs the real PHP API (deploy/cpanel-staging/api/index.php) against a throwaway
+# MariaDB 11.4 in Docker and drives it over HTTP like the app does.
+#
+# Needs: bash, curl, Docker, and PHP 8.x with the pdo_mysql and mbstring extensions
+# (loaded here from PHP's own ext folder if they are not enabled).
+#
+#   bash hosting-proof-family/tests/mariadb-api/run.sh
+#
+# Env: FHC_TEST_DB_PORT (default 33061), FHC_TEST_API_PORT (default 8099).
+# The database user gets SELECT/INSERT/UPDATE/DELETE only, like production.
+set -uo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$HERE/../.." && pwd)"
+# Windows PHP cannot open Git Bash paths like /g/...; pwd -W gives G:/... there.
+ROOT_FOR_PHP="$(cd "$ROOT" && (pwd -W 2>/dev/null || pwd))"
+export SQL_DIR="$ROOT/sql"
+export CONTAINER=fhc-mariadb-api-test
+DB_PORT=${FHC_TEST_DB_PORT:-33061}
+API_PORT=${FHC_TEST_API_PORT:-8099}
+export BASE="http://127.0.0.1:$API_PORT"
+WORK=$(mktemp -d)
+PHP_PID=""
+
+# Schema files in production order. The last one is applied by child_age_check.sh itself.
+BASE_SQL=(auth_and_core chores_rewards_invites family_modules locations allowance_ledger managed_child_profiles)
+ALL_SQL=("${BASE_SQL[@]}" child_age_check)
+
+cleanup() {
+  [[ -n "$PHP_PID" ]] && kill "$PHP_PID" 2>/dev/null
+  docker rm -f "$CONTAINER" >/dev/null 2>&1
+  rm -rf "$WORK"
+}
+trap cleanup EXIT
+
+root_sql() { docker exec "$CONTAINER" mariadb -uroot -prootpw -e "$1"; }
+
+load_schema() { # file names without the mariadb114_ prefix
+  root_sql "DROP DATABASE IF EXISTS fhc_test; CREATE DATABASE fhc_test;" || return 1
+  local f
+  for f in "$@"; do
+    docker exec -i "$CONTAINER" mariadb -uroot -prootpw fhc_test < "$SQL_DIR/mariadb114_$f.sql" \
+      || { echo "Loading mariadb114_$f.sql failed"; return 1; }
+  done
+}
+
+echo "Starting MariaDB 11.4"
+docker rm -f "$CONTAINER" >/dev/null 2>&1
+docker run -d --name "$CONTAINER" -e MARIADB_ROOT_PASSWORD=rootpw -e MARIADB_DATABASE=fhc_test \
+  -e MARIADB_USER=fhc -e MARIADB_PASSWORD=fhcpw -p "127.0.0.1:$DB_PORT:3306" mariadb:11.4 >/dev/null || exit 1
+for _ in $(seq 1 40); do root_sql "select 1" >/dev/null 2>&1 && break; sleep 3; done
+root_sql "REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'fhc'@'%';
+          GRANT SELECT, INSERT, UPDATE, DELETE ON fhc_test.* TO 'fhc'@'%'; FLUSH PRIVILEGES;" || exit 1
+
+echo "Starting the PHP API on port $API_PORT"
+cat > "$WORK/config.php" <<EOF
+<?php
+return [
+  'app_env' => 'mariadb-api-test',
+  'db' => ['dsn' => 'mysql:host=127.0.0.1;port=$DB_PORT;dbname=fhc_test;charset=utf8mb4', 'user' => 'fhc', 'pass' => 'fhcpw'],
+  'session' => ['cookie_name' => 'fhc_test_session', 'lifetime_sec' => 3600],
+];
+EOF
+cat > "$WORK/router.php" <<EOF
+<?php
+\$_SERVER['FHC_CONFIG_PATH'] = __DIR__ . '/config.php';
+require '$ROOT_FOR_PHP/deploy/cpanel-staging/api/index.php';
+EOF
+PHP_ARGS=()
+EXT_DIR="$(dirname "$(php -r 'echo PHP_BINARY;')")/ext"
+for ext in pdo_mysql mbstring; do
+  php -m | grep -qix "$ext" || PHP_ARGS+=(-d "extension_dir=$EXT_DIR" -d "extension=$ext")
+done
+php "${PHP_ARGS[@]}" -S "127.0.0.1:$API_PORT" "$WORK/router.php" >"$WORK/server.log" 2>&1 &
+PHP_PID=$!
+sleep 2
+HEALTH=$(curl -s "$BASE/api/health")
+if [[ "$HEALTH" != *'"db_reachable":true'* ]]; then
+  echo "The API cannot reach the database: $HEALTH"
+  exit 1
+fi
+
+STATUS_ALL=0
+echo; echo "=== child_age_check.sh (schema before mariadb114_child_age_check.sql)"
+load_schema "${BASE_SQL[@]}" && bash "$HERE/child_age_check.sh" || STATUS_ALL=1
+echo; echo "=== managed_child.sh (full schema)"
+load_schema "${ALL_SQL[@]}" && bash "$HERE/managed_child.sh" || STATUS_ALL=1
+
+echo
+[[ $STATUS_ALL -eq 0 ]] && echo "All MariaDB API suites passed." || echo "Some MariaDB API suites failed."
+exit $STATUS_ALL
