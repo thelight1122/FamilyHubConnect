@@ -38,3 +38,16 @@ Verification:
 
 Uncertainty / open:
 - PHP path not run against a live MariaDB. Live e2e not run locally; CI runs it.
+
+## 2026-12-07 — PHP managed-child flows verified on MariaDB 11.4 (Claude Code, Verus)
+
+Work:
+- Production runs on PHP/MariaDB (cPanel), not Supabase, so ran the PHP managed-child flows against MariaDB 11.4 in Docker. No code changes were needed.
+
+Verification:
+- 36/36 HTTP-level checks passed. Details and the deployment requirement (PHP `mbstring`) are in `hosting-proof-family/deploy/cpanel-staging/TOTEM.md`.
+
+Uncertainty / open:
+- The test script was kept outside the repo (session scratchpad), so it is not rerunnable from the repo.
+- Run on PHP 8.5; production PHP version on cPanel not confirmed.
+- Existing child accounts still not age-checked; legal text still needs counsel review.
