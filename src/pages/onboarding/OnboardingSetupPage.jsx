@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { paths } from '../../config/paths';
 import useAuth from '../../context/useAuth';
 import { readDraft, saveDraft } from './draft';
+import { directChildLogins } from '../../lib/onboarding';
 
 const blankMember = () => ({
   id: crypto.randomUUID(),
@@ -38,11 +39,15 @@ export default function OnboardingSetupPage() {
   const [confirmSent, setConfirmSent] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // On the family server a child 13+ gets their own login at the last step, so their email is required.
+  const teenLogins = liveAuthEnabled && directChildLogins();
+
   const canContinue = useMemo(() => {
     const accountReady = signedIn || (account.name.trim() && account.email.trim() && (!needsAccount || password.length >= 8));
-    const membersReady = members.every((member) => member.name.trim() && (kindOf(member) !== 'teen' || member.confirmed13));
+    const membersReady = members.every((member) => member.name.trim()
+      && (kindOf(member) !== 'teen' || (member.confirmed13 && (!teenLogins || member.email.trim()))));
     return Boolean(accountReady && familyName.trim() && membersReady);
-  }, [account, familyName, members, needsAccount, password, signedIn]);
+  }, [account, familyName, members, needsAccount, password, signedIn, teenLogins]);
 
   const updateMember = (id, patch) => {
     setMembers((current) => current.map((member) => (
@@ -214,13 +219,15 @@ export default function OnboardingSetupPage() {
                     />
                   </label>
                   <label className="block">
-                    <span className="text-xs font-bold uppercase tracking-wide text-slate-400">Email for invite</span>
+                    <span className="text-xs font-bold uppercase tracking-wide text-slate-400">
+                      {teenLogins && kindOf(member) === 'teen' ? 'Email they will sign in with' : 'Email for invite'}
+                    </span>
                     <input
                       type="email"
                       value={member.email}
                       onChange={(event) => updateMember(member.id, { email: event.target.value })}
                       className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold outline-none focus:border-primary focus:bg-white dark:border-slate-700 dark:bg-slate-900"
-                      placeholder="Optional invite email"
+                      placeholder={teenLogins && kindOf(member) === 'teen' ? 'Required: their sign-in email' : 'Optional invite email'}
                     />
                   </label>
                   <div className="grid grid-cols-3 gap-2">
@@ -251,6 +258,9 @@ export default function OnboardingSetupPage() {
                       />
                       I am their parent or guardian and confirm they are 13 or older.
                     </label>
+                  )}
+                  {kindOf(member) === 'teen' && teenLogins && (
+                    <p className="text-xs text-slate-500">You&rsquo;ll choose their password at the last step; their account is ready straight away.</p>
                   )}
                 </div>
               </article>

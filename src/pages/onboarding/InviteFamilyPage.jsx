@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { paths } from '../../config/paths';
 import useAuth from '../../context/useAuth';
 import { clearDraft, readDraft } from './draft';
-import { finishOnboarding } from '../../lib/onboarding';
+import { directChildLogins, finishOnboarding, isTeen } from '../../lib/onboarding';
 import { inviteLink } from '../../hooks/useInvites';
 
 export default function InviteFamilyPage() {
@@ -162,10 +162,14 @@ function LiveFinish({ draft }) {
   const [result, setResult] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [copied, setCopied] = useState(null);
+  // Children 13+ get a login now; the adult types each password here. It is kept only in this page's memory.
+  const teens = directChildLogins() ? (draft?.members ?? []).filter((m) => m.name && isTeen(m)) : [];
+  const [teenPasswords, setTeenPasswords] = useState({});
+  const passwordsReady = teens.every((m) => (teenPasswords[m.name] ?? '').length >= 8);
 
   const finish = async () => {
     setIsSubmitting(true);
-    setResult(await finishOnboarding(draft ?? {}, currentUser.id, currentUser.name));
+    setResult(await finishOnboarding(draft ?? {}, currentUser.id, currentUser.name, teenPasswords));
     setIsSubmitting(false);
   };
 
@@ -221,6 +225,15 @@ function LiveFinish({ draft }) {
                 <strong>Child profiles added (no login):</strong> {result.profiles.join(', ')}
               </p>
             )}
+            {result.accounts?.length > 0 && (
+              <div className="rounded-2xl bg-slate-50 p-4 text-sm text-slate-600" data-testid="child-accounts">
+                <strong>Child accounts ready to sign in:</strong>
+                <ul className="mt-1 list-disc pl-5">
+                  {result.accounts.map((a) => <li key={a.name}>{a.name}: {a.email}</li>)}
+                </ul>
+                <p className="mt-1">Tell each of them their email and the password you chose.</p>
+              </div>
+            )}
             {result.invites.map((invite) => (
               <div key={invite.code} className="rounded-2xl border border-slate-100 p-4">
                 <p className="text-sm font-bold">{invite.name} <span className="text-xs font-medium capitalize text-slate-400">· {invite.role}</span></p>
@@ -238,8 +251,28 @@ function LiveFinish({ draft }) {
             <p className="text-sm text-slate-600"><strong>Values:</strong> {draft.values?.length ? draft.values.join(', ') : 'none chosen'}</p>
             <p className="text-sm text-slate-600"><strong>Rules:</strong> {draft.rules?.length ? draft.rules.join('; ') : 'none chosen'}</p>
             <p className="text-sm text-slate-600">
-              <strong>Invites for:</strong> {draft.members?.filter((m) => m.name).map((m) => `${m.name} (${m.role === 'child' ? (m.under13 ? 'child under 13, profile only' : 'child 13+') : m.role})`).join(', ') || 'no one yet'}
+              <strong>Members:</strong> {draft.members?.filter((m) => m.name).map((m) => `${m.name} (${m.role === 'child' ? (m.under13 ? 'child under 13, profile only' : teens.length ? 'child 13+, own login' : 'child 13+') : m.role})`).join(', ') || 'no one yet'}
             </p>
+            {teens.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-sm font-bold text-slate-700">Choose a password for each child 13+</p>
+                {teens.map((m) => (
+                  <label key={m.name} className="block text-xs font-semibold text-slate-600">
+                    {m.name} signs in with {m.email}
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      minLength={8}
+                      value={teenPasswords[m.name] ?? ''}
+                      onChange={(e) => setTeenPasswords((p) => ({ ...p, [m.name]: e.target.value }))}
+                      placeholder="At least 8 characters"
+                      aria-label={`Password for ${m.name}`}
+                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
+                    />
+                  </label>
+                ))}
+              </div>
+            )}
             {result && !result.ok && <p className="text-sm font-semibold text-rose-600" role="alert">{result.message} Nothing is lost: try again.</p>}
           </section>
         )}
@@ -250,7 +283,7 @@ function LiveFinish({ draft }) {
           {result?.ok ? (
             <button onClick={done} className="w-full rounded-xl bg-primary py-4 font-bold text-white">Go to your family</button>
           ) : (
-            <button onClick={finish} disabled={isSubmitting} className="w-full rounded-xl bg-primary py-4 font-bold text-white disabled:opacity-60">
+            <button onClick={finish} disabled={isSubmitting || !passwordsReady}className="w-full rounded-xl bg-primary py-4 font-bold text-white disabled:opacity-60">
               {isSubmitting ? 'Setting up…' : 'Create family'}
             </button>
           )}
