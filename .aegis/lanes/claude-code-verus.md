@@ -102,3 +102,15 @@ Verification (unauthenticated, from this machine):
 Uncertainty / open:
 - The 401 does not prove the new code is live; the sign-in check may run before routing.
 - Not confirmed that `mariadb114_managed_child_profiles.sql` and `mariadb114_child_age_check.sql` were applied. Needs a signed-in adult: the age-check box for older child logins, adding an under-13 profile, removing it.
+
+## 2026-12-07 — MariaDB API suites in CI (Claude Code, Verus)
+
+Work:
+- PR #21 added the CI job "PHP API on MariaDB 11.4" (`.github/workflows/ci.yml`): `shivammathur/setup-php@v2` (PHP 8.5, pdo_mysql, mbstring), then `bash hosting-proof-family/tests/mariadb-api/run.sh`. Resolves the "not wired into CI" open item.
+- Merged during a GitHub Actions outage, before any CI run, on Tracey's instruction. Before merging, ran the suites in a Debian PHP 8.5.13 container on the local Docker: 32/32 and 36/36, exit 0.
+
+Verification:
+- First GitHub run, from the outage backlog: run 47902759766 on `18e0f70` (PR #21 branch head; same tree as the `main` squash commit `22c5d39`). All three jobs passed; setup-php installed PHP 8.5.13; suites 32/32 and 36/36.
+
+Uncertainty / open:
+- No run yet for `22c5d39` on `main` itself; expected once GitHub clears its backlog.
