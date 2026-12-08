@@ -61,6 +61,84 @@ function fhc_db(array $cfg): PDO
     }
 }
 
+// --- Outgoing email. Transport from config 'mail.transport':
+//   'smtp' (the 'smtp' section: host, port, encryption smtps|starttls, user, pass, from),
+//   'log'  (append to 'mail.log_path'; for tests), or 'mail' (PHP mail()).
+// With no transport set, 'smtp' is used when an SMTP host is filled in.
+function fhc_mail_transport(?array $cfg): string
+{
+    $t = (string)($cfg['mail']['transport'] ?? '');
+    if ($t !== '') return $t;
+    $host = (string)($cfg['smtp']['host'] ?? '');
+    return $host !== '' && !str_starts_with($host, '[') ? 'smtp' : 'none';
+}
+
+function fhc_smtp_send(array $smtp, string $to, string $message): bool
+{
+    $host = (string)($smtp['host'] ?? '');
+    $port = (int)($smtp['port'] ?? 465);
+    $tls = (string)($smtp['encryption'] ?? 'smtps'); // smtps (implicit TLS), starttls, or none (local testing only)
+    $fp = @stream_socket_client(($tls === 'smtps' ? 'ssl://' : 'tcp://') . $host . ':' . $port, $errno, $errstr, 15);
+    if ($fp === false) { error_log("fhc mail: connect failed ($errno)"); return false; }
+    stream_set_timeout($fp, 15);
+    $read = static function () use ($fp): string {
+        $out = '';
+        while (($line = fgets($fp, 1024)) !== false) { $out .= $line; if (strlen($line) < 4 || $line[3] === ' ') break; }
+        return $out;
+    };
+    $cmd = static function (string $c, array $ok) use ($fp, $read): bool {
+        if ($c !== '') fwrite($fp, $c . "\r\n");
+        $reply = $read();
+        if (!in_array(substr($reply, 0, 3), $ok, true)) { error_log('fhc mail: unexpected reply ' . substr($reply, 0, 3)); return false; }
+        return true;
+    };
+    $from = (string)($smtp['from'] ?? $smtp['user'] ?? '');
+    $ehlo = 'EHLO ' . (gethostname() ?: 'localhost');
+    $ok = $cmd('', ['220']) && $cmd($ehlo, ['250']);
+    if ($ok && $tls === 'starttls') {
+        $ok = $cmd('STARTTLS', ['220']) && stream_socket_enable_crypto($fp, true, STREAM_CRYPTO_METHOD_TLS_CLIENT) && $cmd($ehlo, ['250']);
+    }
+    $ok = $ok && $cmd('AUTH LOGIN', ['334']) && $cmd(base64_encode((string)($smtp['user'] ?? '')), ['334'])
+        && $cmd(base64_encode((string)($smtp['pass'] ?? '')), ['235'])
+        && $cmd('MAIL FROM:<' . $from . '>', ['250']) && $cmd('RCPT TO:<' . $to . '>', ['250', '251'])
+        && $cmd('DATA', ['354']);
+    if ($ok) {
+        // Dot-stuff lines that start with a period, then end with <CRLF>.<CRLF>.
+        $data = preg_replace('/^\./m', '..', $message);
+        $ok = $cmd($data . "\r\n.", ['250']);
+    }
+    fwrite($fp, "QUIT\r\n");
+    fclose($fp);
+    return $ok;
+}
+
+function fhc_send_mail(array $cfg, string $to, string $subject, string $text): bool
+{
+    $from = (string)($cfg['smtp']['from'] ?? $cfg['mail']['from'] ?? '');
+    $headers = [
+        'From: Family Hub Connect <' . $from . '>',
+        'MIME-Version: 1.0',
+        'Content-Type: text/plain; charset=UTF-8',
+        'Content-Transfer-Encoding: 8bit',
+    ];
+    $subjectHeader = '=?UTF-8?B?' . base64_encode($subject) . '?=';
+    $body = str_replace(["\r\n", "\n"], ["\n", "\r\n"], $text);
+    switch (fhc_mail_transport($cfg)) {
+        case 'smtp':
+            $message = implode("\r\n", array_merge($headers, [
+                'To: <' . $to . '>', 'Subject: ' . $subjectHeader, 'Date: ' . gmdate('D, d M Y H:i:s') . ' +0000',
+                'Message-ID: <' . bin2hex(random_bytes(12)) . '@' . (substr(strrchr($from, '@') ?: '@localhost', 1)) . '>',
+            ])) . "\r\n\r\n" . $body;
+            return fhc_smtp_send((array)$cfg['smtp'], $to, $message);
+        case 'log':
+            return file_put_contents((string)$cfg['mail']['log_path'], json_encode(['to' => $to, 'subject' => $subject, 'text' => $text], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n", FILE_APPEND) !== false;
+        case 'mail':
+            return mail($to, $subjectHeader, $body, implode("\r\n", $headers));
+        default:
+            return false;
+    }
+}
+
 function fhc_media_status(?array $cfg): array
 {
     $root = (string)($cfg['storage']['private_media_root'] ?? '');
@@ -271,6 +349,11 @@ if ($method === 'GET' && $path === '/api/health') {
         'db_error_code' => $dbErrorCode,
         // Photo and voice storage, as yes/no answers only (no paths).
         'media' => fhc_media_status($cfg),
+        // Password reset email, as yes/no answers only.
+        'mail' => [
+            'transport' => fhc_mail_transport($cfg),
+            'app_origin_set' => (string)($cfg['app_origin'] ?? '') !== '' && !str_contains((string)$cfg['app_origin'], '['),
+        ],
     ]);
 }
 
@@ -367,6 +450,63 @@ if (str_starts_with($path, '/api/auth/')) {
             'csrf_token' => $sess['csrf_token'],
             'user' => fhc_user_payload($user),
         ]);
+    }
+
+    // --- Password reset by email. The reply never says whether an account uses
+    // the address. A link works once, for an hour, and signs the account out everywhere.
+    if ($method === 'POST' && $path === '/api/auth/password-reset/request') {
+        $body = fhc_read_json_body();
+        $email = strtolower(trim((string)($body['email'] ?? '')));
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) fhc_json(400, ['ok' => false, 'message' => 'Enter a valid email address.']);
+        $origin = rtrim((string)($cfg['app_origin'] ?? ''), '/');
+        if ($origin === '' || str_contains($origin, '[') || fhc_mail_transport($cfg) === 'none') {
+            fhc_json(503, ['ok' => false, 'message' => 'Password reset email is not set up on the server yet. Ask a family adult to reset it.']);
+        }
+        $stmt = $pdo->prepare('SELECT id FROM fhc_users WHERE email = ? AND password_hash IS NOT NULL LIMIT 1');
+        $stmt->execute([$email]);
+        $user = $stmt->fetch();
+        if ($user) {
+            // At most 3 links an hour per account.
+            $recent = $pdo->prepare('SELECT COUNT(*) FROM fhc_password_resets WHERE user_id = ? AND created_at > UTC_TIMESTAMP() - INTERVAL 1 HOUR');
+            $recent->execute([$user['id']]);
+            if ((int)$recent->fetchColumn() < 3) {
+                $token = bin2hex(random_bytes(32));
+                $pdo->prepare('INSERT INTO fhc_password_resets (token_hash, user_id, expires_at) VALUES (?, ?, UTC_TIMESTAMP() + INTERVAL 1 HOUR)')
+                    ->execute([hash('sha256', $token), $user['id']]);
+                $link = $origin . '/reset-password?token=' . $token;
+                $sent = fhc_send_mail($cfg, $email, 'Reset your Family Hub Connect password',
+                    "Someone asked to reset the password for your Family Hub Connect account.\n\n"
+                    . "To choose a new password, open this link within the next hour:\n$link\n\n"
+                    . "If you did not ask for this, you can ignore this email. Your password has not changed.\n");
+                if (!$sent) error_log('fhc mail: password reset email was not sent');
+            }
+        }
+        fhc_json(200, ['ok' => true]);
+    }
+
+    if ($method === 'POST' && $path === '/api/auth/password-reset/confirm') {
+        $body = fhc_read_json_body();
+        $token = (string)($body['token'] ?? '');
+        $password = (string)($body['password'] ?? '');
+        if (strlen($password) < 8) fhc_json(400, ['ok' => false, 'message' => 'The password must be at least 8 characters.']);
+        $expired = ['ok' => false, 'error' => 'reset_link_invalid', 'message' => 'This reset link is missing, already used, or expired. Request a new one.'];
+        if (!preg_match('/^[a-f0-9]{64}$/', $token)) fhc_json(400, $expired);
+        $pdo->beginTransaction();
+        try {
+            $stmt = $pdo->prepare('SELECT user_id FROM fhc_password_resets WHERE token_hash = ? AND used_at IS NULL AND expires_at > UTC_TIMESTAMP() FOR UPDATE');
+            $stmt->execute([hash('sha256', $token)]);
+            $userId = $stmt->fetchColumn();
+            if ($userId === false) { $pdo->rollBack(); fhc_json(400, $expired); }
+            $pdo->prepare('UPDATE fhc_users SET password_hash = ? WHERE id = ?')->execute([password_hash($password, PASSWORD_DEFAULT), $userId]);
+            // This link and every other open link for the account stop working.
+            $pdo->prepare('UPDATE fhc_password_resets SET used_at = UTC_TIMESTAMP() WHERE user_id = ? AND used_at IS NULL')->execute([$userId]);
+            $pdo->prepare('DELETE FROM fhc_sessions WHERE user_id = ?')->execute([$userId]);
+            $pdo->commit();
+        } catch (Throwable) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            fhc_json(500, ['ok' => false, 'message' => 'Could not update the password. Try again.']);
+        }
+        fhc_json(200, ['ok' => true]);
     }
 
     if ($method === 'POST' && $path === '/api/auth/logout') {

@@ -24,7 +24,7 @@ export interface AuthContextValue {
   isLoggedIn: boolean;
   login: (credentials?: { email?: string; password?: string; role?: FamilyRole }) => Promise<LoginResult>;
   requestPasswordReset: (email: string) => Promise<LoginResult>;
-  updateRecoveredPassword: (password: string) => Promise<LoginResult>;
+  updateRecoveredPassword: (password: string, token: string) => Promise<LoginResult>;
   signUp: (details: { email: string; password: string; displayName: string; redirectTo?: string }) => Promise<
     { ok: true; needsConfirmation: boolean } | { ok: false; message: string }
   >;

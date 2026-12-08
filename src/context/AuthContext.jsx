@@ -138,14 +138,33 @@ export function AuthProvider({ children }) {
     return { ok: false, message: 'Sign-up is not configured for this deployment yet.' };
   }, []);
 
-  // Password reset by email is not built on the family server yet.
-  const requestPasswordReset = useCallback(async () => (
-    { ok: false, message: 'Password reset by email is not available yet. Ask a family adult or contact support.' }
-  ), []);
+  // Password reset by email: the API emails a one-time link (/reset-password?token=…).
+  // The reply is the same whether or not an account uses the address.
+  const requestPasswordReset = useCallback(async (email) => {
+    if (runtimeConfig.authMode !== 'api') {
+      return { ok: false, message: 'Password reset by email is not available in this preview.' };
+    }
+    try {
+      const { ok, data } = await apiJson('/api/auth/password-reset/request', { method: 'POST', body: { email: email.trim() } });
+      return ok ? { ok: true } : { ok: false, message: data.message || 'Could not send the reset email. Try again.' };
+    } catch {
+      return { ok: false, message: 'Could not reach the server. Check your connection and try again.' };
+    }
+  }, []);
 
-  const updateRecoveredPassword = useCallback(async () => (
-    { ok: false, message: 'Password reset by email is not available yet.' }
-  ), []);
+  // Sets the new password from a reset link. The account is signed out
+  // everywhere, so the person signs in again with the new password.
+  const updateRecoveredPassword = useCallback(async (password, token) => {
+    if (runtimeConfig.authMode !== 'api') {
+      return { ok: false, message: 'Password reset by email is not available in this preview.' };
+    }
+    try {
+      const { ok, data } = await apiJson('/api/auth/password-reset/confirm', { method: 'POST', body: { token, password } });
+      return ok ? { ok: true } : { ok: false, message: data.message || 'Could not update the password. Try again.' };
+    } catch {
+      return { ok: false, message: 'Could not reach the server. Check your connection and try again.' };
+    }
+  }, []);
 
   // Records the family role on the account so the right (adult or child)
   // screens load. Access itself is decided by the database, not this value.

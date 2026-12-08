@@ -36,6 +36,8 @@ return [
         'private_media_root' => '/home/[CPANEL_USER]/private_media/[APP]-staging', // chmod 0750
         'max_upload_bytes' => 10 * 1024 * 1024, // 10 MB per file
     ],
+    // Password reset emails use this mailbox (create it in cPanel > Email Accounts).
+    // /api/health shows mail.transport = smtp once host is filled in.
     'smtp' => [
         'host' => '[VERIFIED_CPANEL_SMTP_HOST]',
         'port' => 465,
