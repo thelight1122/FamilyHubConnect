@@ -69,3 +69,7 @@ Record conventions, ownership, risks, and useful reference information for this 
 ## 2026-12-08 — Accountability live (Claude Code, Verus)
 - Needs `sql/mariadb114_accountability.sql` (adds `fhc_accountability_sessions`, `fhc_session_participants`, `fhc_session_accounts`). Tracey applied it, then uploaded `fhc-staging-20261208-0117.zip` (main `0965133`).
 - More → Accountability (`/more/court`) runs live sessions; Tracey confirmed open, accounts, reveal and close.
+
+## 2026-12-08 — Creator Studio and private media live (Claude Code, Verus)
+- Needs `sql/mariadb114_creator_studio.sql`, a private folder outside `public_html` (0750), and in the config the API reads (`config/fhc-staging.php`, not a `config.php`): `'storage' => ['private_media_root' => '<folder>', 'max_upload_bytes' => 10 * 1024 * 1024]`. PHP `fileinfo` must be on.
+- Live: `fhc-staging-20261208-0157.zip` (main `646dacb`, `index-Byn_XJaj.js`). Tracey confirmed Creator Studio works signed in.

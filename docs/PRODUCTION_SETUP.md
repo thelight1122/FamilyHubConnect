@@ -11,8 +11,9 @@ The step-by-step launch list lives in the Claude Doc
    reuse the staging database.
 2. Apply the SQL files in order, ending with `mariadb114_creator_studio.sql`,
    before uploading the API.
-3. Write the production `config.php` (database, site address, session length)
-   and keep it out of reach of the web.
+3. Write the production config file (database, site address, session length) as
+   `config/fhc-staging.php` in a `config` folder above the site folder: that is
+   the only name and place the API reads. Keep it out of reach of the web.
    Include `storage.private_media_root`: a folder outside `public_html` that the
    web server can write (chmod 0750), for family photos and voice memos. Use a
    different folder from staging.
