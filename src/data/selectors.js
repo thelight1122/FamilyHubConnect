@@ -46,6 +46,7 @@ export const moreFeatures = [
   { label: 'Pet Hub', route: paths.morePets, icon: 'pets', icon3d: 'pets', bg: 'bg-amber-50', color: 'text-amber-500' },
   { label: 'Health Logs', route: paths.moreHealth, icon: 'health_and_safety', icon3d: 'health', bg: 'bg-green-50', color: 'text-green-600' },
   { label: 'Sports Locker', route: paths.sports, icon: 'sports_soccer', icon3d: 'sports', bg: 'bg-emerald-50', color: 'text-emerald-600' },
+  { label: 'Team Chat', route: paths.sportsChat, icon: 'forum', icon3d: 'sports', bg: 'bg-emerald-50', color: 'text-emerald-600' },
   { label: 'Maintenance', route: paths.adultMaintenance, icon: 'handyman', icon3d: 'maintenance', bg: 'bg-amber-50', color: 'text-amber-600' },
   { label: 'Transparency', route: paths.moreTransparency, icon: 'visibility', icon3d: 'transparency', bg: 'bg-slate-100', color: 'text-slate-600' },
   { label: 'Accountability', route: paths.moreCourt, icon: 'gavel', icon3d: 'court', bg: 'bg-orange-50', color: 'text-orange-500' },

@@ -181,3 +181,18 @@ Verification (unauthenticated, from this machine):
 
 Uncertainty / open:
 - Production needs its own database (and its own `config.php`) before launch; the current one holds staging test data.
+
+## 2026-12-07 — Supabase removed; release fhc-staging-20261207-1632 (Claude Code, Verus)
+
+Work:
+- PR #31 (`f87d6d0`) kept the test Supabase address and key out of the cPanel bundle. Tracey then asked for Supabase to go entirely ("we aren't using Supabase at all"): PR #32 (`44a5092`) removed the client, hooks' Supabase branches, generated types, `supabase/`, `e2e-live/`, the `database` CI job and `@supabase/supabase-js`. Modules with no PHP endpoint (Family Bank and loans, Accountability, Creator Studio, media uploads) stay previews and say "not available yet".
+- Found while removing it: Health, Constitution, Timeline, Locker Room, Pet Hub and Team Chat gated saves on the Supabase flag, so on staging they showed success without saving (e.g. "Health event logged!"). They now save through the PHP API. Sports also gained `userId` and `setPacked`. The privacy draft no longer claims Supabase storage.
+- Release `fhc-staging-20261207-1632` from `main` `44a5092`, SHA-256 `9c92dcaaaa3b2b8e833fa88d3d8a14c33790f748366bcea68f7610d4fd3414fd`. No SQL needed.
+
+Verification:
+- Unauthenticated: health 200 (DB reachable), live `index-CsaSogBm.js` matches the bundle, 0 mentions of "supabase" across every live JS asset, the five module endpoints return 401 signed out.
+- Signed in (Tracey): saves on Health, Constitution, Timeline, Pet Hub and Locker Room work.
+
+Uncertainty / open:
+- Team Chat had no menu entry; its only door was a button at the bottom of Locker Room, so Tracey could not find it. Fixed on branch `fix/team-chat-entry` (More tile + header Chat button); needs merge, rebuild and a signed-in check of sending a message.
+- Previews still needing endpoints: Family Bank and loans, Accountability, Creator Studio, media uploads, password reset by email.
