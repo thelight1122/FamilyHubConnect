@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { paths } from '../../config/paths';
 import Avatar3D from '../../components/Avatar3D';
 import Icon3D from '../../components/Icon3D';
 import SectionArtwork from '../../components/SectionArtwork';
@@ -106,6 +108,11 @@ function AllowanceWalletPage() {
           {error}
         </div>
       )}
+
+      <Link to={paths.financeBank} className="flex items-center justify-between rounded-2xl border border-violet-200 bg-violet-50 px-4 py-3 text-sm font-bold text-violet-700">
+        <span className="flex items-center gap-2"><span className="material-symbols-outlined">account_balance</span>Family Bank: loans and savings goals</span>
+        <span className="material-symbols-outlined">chevron_right</span>
+      </Link>
 
       {/* Per-Child Balance Cards */}
       <section>

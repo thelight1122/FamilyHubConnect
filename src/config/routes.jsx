@@ -30,6 +30,7 @@ const AdultDashboard = lazy(() => import('../templates/adult/AdultDashboard'));
 // Features
 const FinancePage = lazy(() => import('../pages/finance/FinancePage'));
 const MarketPage = lazy(() => import('../pages/finance/MarketPage'));
+const FamilyBankPage = lazy(() => import('../pages/finance/FamilyBankPage'));
 const LoanPage = lazy(() => import('../pages/finance/LoanPage'));
 const LoanConfirmationPage = lazy(() => import('../pages/finance/LoanConfirmationPage'));
 const ChoresPage = lazy(() => import('../pages/ChoresPage'));
@@ -92,6 +93,7 @@ export const mainLayoutRoute = {
     // Shared features
     { path: paths.finance, element: <FinancePage /> },
     { path: paths.financeMarket, element: <MarketPage /> },
+    { path: paths.financeBank, element: <FamilyBankPage /> },
     { path: paths.financeLoan, element: <LoanPage /> },
     { path: paths.financeLoanConfirmation, element: <LoanConfirmationPage /> },
     { path: paths.chores, element: <ChoresPage /> },
