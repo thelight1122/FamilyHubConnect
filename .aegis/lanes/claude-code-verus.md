@@ -206,3 +206,8 @@ Uncertainty / open:
 - PR #36 (`259d141`): on the API `/finance` always shows the Allowance Wallet, so the bank had no way in. Added `/finance/bank`, a More → Family Bank tile and a link from the wallet.
 - Tracey ran the SQL and uploaded `fhc-staging-20261208-0058.zip`; live `index-C5qmByPj.js` matches. Signed in, she confirmed the bank loads, allowance shows in it, a child's pitch saves, and an approval raises the child's balance.
 - Open: loan repayments; a form for setting a savings goal (endpoint exists). Next previews: Accountability, Creator Studio, media uploads, password reset.
+
+## 2026-12-08 — Accountability live on staging (Claude Code, Verus)
+- PR #38 (`0965133`): Accountability sessions on the PHP API, per docs/SPEC-ACCOUNTABILITY-REFRAME-2026-09-18.md. Topic not defendant; Support or Accountability door; opener always a participant; family sees open questions and participants; each participant sees only their own account (revisable) until everyone is heard, then all accounts and they are fixed; close with common ground only after everyone is heard. New SQL `mariadb114_accountability.sql`; MariaDB suite `accountability.sh` (23 checks).
+- Tracey ran the SQL and uploaded `fhc-staging-20261208-0117.zip`; live `index-HnEDgiDW.js` matches. Signed in, she confirmed the full flow works.
+- Not ported: the Arbiter `session_records` table (no engine writes it yet). Previews still without endpoints: Creator Studio, media uploads, password reset.

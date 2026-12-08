@@ -65,3 +65,7 @@ Record conventions, ownership, risks, and useful reference information for this 
 ## 2026-12-08 — Family Bank live (Claude Code, Verus)
 - Needs `sql/mariadb114_family_bank.sql` (adds `fhc_loan_requests`, `fhc_savings_goals`; adds loan entry types and `loan_id` to `fhc_allowance_ledger`). Tracey applied it, then uploaded `fhc-staging-20261208-0058.zip` (main `259d141`).
 - Family Bank reached from More and from the Allowance Wallet at `/finance/bank`. Tracey confirmed loans request, approve and credit the child's balance.
+
+## 2026-12-08 — Accountability live (Claude Code, Verus)
+- Needs `sql/mariadb114_accountability.sql` (adds `fhc_accountability_sessions`, `fhc_session_participants`, `fhc_session_accounts`). Tracey applied it, then uploaded `fhc-staging-20261208-0117.zip` (main `0965133`).
+- More → Accountability (`/more/court`) runs live sessions; Tracey confirmed open, accounts, reveal and close.
