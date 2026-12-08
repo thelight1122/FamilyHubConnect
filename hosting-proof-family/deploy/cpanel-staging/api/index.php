@@ -1321,13 +1321,16 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
             'target_cents' => (int)$g['target_cents'],
         ], $stmt->fetchAll());
 
-        $stmt = $pdo->prepare('SELECT id, borrower_user_id, amount_cents, purpose, status, created_at FROM fhc_loan_requests
-             WHERE family_id = ?' . sprintf($only, 'borrower_user_id') . ' ORDER BY created_at DESC LIMIT 100');
+        $stmt = $pdo->prepare('SELECT r.id, r.borrower_user_id, r.amount_cents, r.purpose, r.status, r.created_at,
+                    (SELECT COALESCE(-SUM(l.amount_cents), 0) FROM fhc_allowance_ledger l WHERE l.repayment_of_loan_id = r.id) AS repaid_cents
+             FROM fhc_loan_requests r
+             WHERE r.family_id = ?' . sprintf($only, 'r.borrower_user_id') . ' ORDER BY r.created_at DESC LIMIT 100');
         $stmt->execute($args);
         $loans = array_map(static fn(array $l): array => [
             'id' => $l['id'],
             'borrower_id' => $l['borrower_user_id'],
             'amount_cents' => (int)$l['amount_cents'],
+            'repaid_cents' => (int)$l['repaid_cents'],
             'purpose' => $l['purpose'],
             'status' => $l['status'],
             'created_at' => $l['created_at'],
@@ -1400,6 +1403,54 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
             fhc_json(500, ['ok' => false, 'message' => 'Could not update the loan request.']);
         }
         fhc_json(200, ['ok' => true, 'status' => $status]);
+    }
+
+    if ($method === 'POST' && preg_match('#^/api/family/bank/loans/([a-f0-9]+)/repay$#i', $path, $matches)) {
+        fhc_require_csrf($session);
+        $m = $getActiveMembership();
+        if ($m === null) fhc_json(404, ['ok' => false, 'message' => 'Loan not found.']);
+        $amountCents = (int)(fhc_read_json_body()['amountCents'] ?? 0);
+        if ($amountCents <= 0) fhc_json(400, ['ok' => false, 'message' => 'Enter an amount above $0.']);
+        $pdo->beginTransaction();
+        try {
+            $stmt = $pdo->prepare('SELECT id, borrower_user_id, amount_cents, status FROM fhc_loan_requests WHERE id = ? AND family_id = ? FOR UPDATE');
+            $stmt->execute([$matches[1], $m['family_id']]);
+            $loan = $stmt->fetch();
+            // The borrower, or any family adult, records a repayment.
+            if (!$loan || ($loan['borrower_user_id'] !== $userId && !$isAdultRole((string)$m['role']))) {
+                $pdo->rollBack();
+                fhc_json(404, ['ok' => false, 'message' => 'Loan not found.']);
+            }
+            if ($loan['status'] !== 'approved') {
+                $pdo->rollBack();
+                fhc_json(409, ['ok' => false, 'message' => $loan['status'] === 'repaid' ? 'This loan is already repaid.' : 'Only an approved loan can be repaid.']);
+            }
+            $paid = $pdo->prepare('SELECT COALESCE(-SUM(amount_cents), 0) FROM fhc_allowance_ledger WHERE repayment_of_loan_id = ?');
+            $paid->execute([$loan['id']]);
+            $owed = (int)$loan['amount_cents'] - (int)$paid->fetchColumn();
+            if ($amountCents > $owed) {
+                $pdo->rollBack();
+                fhc_json(400, ['ok' => false, 'message' => 'That is more than is still owed ($' . number_format($owed / 100, 2) . ').']);
+            }
+            $bal = $pdo->prepare('SELECT COALESCE(SUM(amount_cents), 0) FROM fhc_allowance_ledger WHERE family_id = ? AND member_user_id = ?');
+            $bal->execute([$m['family_id'], $loan['borrower_user_id']]);
+            if ((int)$bal->fetchColumn() < $amountCents) {
+                $pdo->rollBack();
+                fhc_json(400, ['ok' => false, 'message' => 'There is not enough in the wallet to repay that much.']);
+            }
+            $pdo->prepare(
+                "INSERT INTO fhc_allowance_ledger (id, family_id, member_user_id, created_by_user_id, repayment_of_loan_id, entry_type, amount_cents, note)
+                 VALUES (?, ?, ?, ?, ?, 'loan_repayment', ?, 'Loan repayment')"
+            )->execute([bin2hex(random_bytes(16)), $m['family_id'], $loan['borrower_user_id'], $userId, $loan['id'], -$amountCents]);
+            if ($amountCents === $owed) {
+                $pdo->prepare("UPDATE fhc_loan_requests SET status = 'repaid' WHERE id = ?")->execute([$loan['id']]);
+            }
+            $pdo->commit();
+        } catch (Throwable) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            fhc_json(500, ['ok' => false, 'message' => 'Could not record the repayment.']);
+        }
+        fhc_json(200, ['ok' => true, 'owed_cents' => $owed - $amountCents]);
     }
 
     if ($method === 'POST' && $path === '/api/family/bank/goal') {

@@ -16,6 +16,8 @@ const entryLabels = {
   chore_credit: { label: 'Chore Earned', icon: 'stars', color: 'text-amber-600', bg: 'bg-amber-50' },
   payout: { label: 'Spent / Paid Out', icon: 'shopping_bag', color: 'text-rose-600', bg: 'bg-rose-50' },
   adjustment: { label: 'Adjustment', icon: 'tune', color: 'text-slate-600', bg: 'bg-slate-100' },
+  loan_disbursement: { label: 'Family Bank Loan', icon: 'account_balance', color: 'text-violet-600', bg: 'bg-violet-50' },
+  loan_repayment: { label: 'Loan Repayment', icon: 'undo', color: 'text-violet-600', bg: 'bg-violet-50' },
 };
 
 export default function FinancePage() {
