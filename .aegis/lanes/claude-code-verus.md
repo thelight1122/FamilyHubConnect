@@ -200,3 +200,9 @@ Uncertainty / open:
 ## 2026-12-08 — Team Chat entry points verified on staging (Claude Code, Verus)
 - Staging runs `fhc-staging-20261207-1720.zip` (main `5c17c8c`, PR #33): live `index-BWXQwqiI.js` matches the bundle; the Team Chat, Locker Room and selectors chunks load; 0 mentions of supabase; `/api/health` 200, `/api/family/core` 401 signed out.
 - Tracey confirmed signed in: More → Team Chat tile and the Locker Room Chat button both work, and messages save.
+
+## 2026-12-08 — Family Bank live on staging (Claude Code, Verus)
+- PR #35 (`789908d`): Family Bank and loan endpoints on the PHP API. Balances come from `fhc_allowance_ledger`; children request loans, adults approve or decline, an approval adds one `loan_disbursement` entry; borrowers can withdraw a pending request; one savings goal per member. New SQL `mariadb114_family_bank.sql`; new MariaDB suite `family_bank.sh` (26 checks).
+- PR #36 (`259d141`): on the API `/finance` always shows the Allowance Wallet, so the bank had no way in. Added `/finance/bank`, a More → Family Bank tile and a link from the wallet.
+- Tracey ran the SQL and uploaded `fhc-staging-20261208-0058.zip`; live `index-C5qmByPj.js` matches. Signed in, she confirmed the bank loads, allowance shows in it, a child's pitch saves, and an approval raises the child's balance.
+- Open: loan repayments; a form for setting a savings goal (endpoint exists). Next previews: Accountability, Creator Studio, media uploads, password reset.
