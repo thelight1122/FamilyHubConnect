@@ -6,6 +6,7 @@ import Toast from '../../components/Toast';
 import useToast from '../../hooks/useToast';
 import useFamilyCore from '../../hooks/useFamilyCore';
 import useFinance from '../../hooks/useFinance';
+import useAuth from '../../context/useAuth';
 import { FAMILY_NOT_READY } from '../../hooks/liveResult';
 
 export default function LoanPage() {
@@ -87,8 +88,11 @@ function ChildLoanPitchView({ navigate, finance, showToast }) {
   const [purpose, setPurpose] = useState('');
   const [amount, setAmount] = useState('');
 
+  // On the API the pitch must save; the prototype (no API) just previews the flow.
+  const { apiAuthEnabled } = useAuth();
+
   const submit = async () => {
-    {
+    if (apiAuthEnabled) {
       if (!finance.live) {
         showToast(FAMILY_NOT_READY);
         return;
@@ -217,7 +221,7 @@ function ChildLoanPitchView({ navigate, finance, showToast }) {
       <div className="p-4 pt-3 bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800 sticky bottom-0 z-20">
         <button 
           onClick={submit}
-          disabled={!finance.live}
+          disabled={apiAuthEnabled && !finance.live}
           className="disabled:opacity-50 w-full bg-primary hover:bg-primary/90 text-white font-bold py-4 rounded-xl shadow-lg shadow-primary/30 transition-all flex items-center justify-center gap-2 active:scale-[0.98]"
         >
           <span className="text-[15px] tracking-wide">Submit Pitch to Parents</span>
