@@ -1255,6 +1255,105 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
         fhc_json(200, ['ok' => true]);
     }
 
+    // --- Accountability sessions (docs/SPEC-ACCOUNTABILITY-REFRAME-2026-09-18.md).
+    // The whole family sees which questions are open and who is in them; what
+    // was said stays with the participants, and only once everyone is heard.
+    $sessionState = static function (string $sessionId) use ($pdo): array {
+        $stmt = $pdo->prepare('SELECT p.user_id, a.user_id IS NOT NULL AS heard FROM fhc_session_participants p
+             LEFT JOIN fhc_session_accounts a ON a.session_id = p.session_id AND a.user_id = p.user_id WHERE p.session_id = ?');
+        $stmt->execute([$sessionId]);
+        $ids = []; $all = true;
+        foreach ($stmt->fetchAll() as $row) { $ids[] = $row['user_id']; $all = $all && (bool)$row['heard']; }
+        return ['ids' => $ids, 'everyone_heard' => $all && $ids !== []];
+    };
+    $findSession = static function (string $sessionId, string $familyId) use ($pdo): ?array {
+        $stmt = $pdo->prepare('SELECT id, status FROM fhc_accountability_sessions WHERE id = ? AND family_id = ?');
+        $stmt->execute([$sessionId, $familyId]);
+        return $stmt->fetch() ?: null;
+    };
+
+    if ($method === 'GET' && $path === '/api/family/accountability') {
+        $m = $getActiveMembership();
+        if ($m === null) fhc_json(200, ['ok' => true, 'sessions' => []]);
+        $stmt = $pdo->prepare('SELECT id, door, topic, status, opened_at, closed_at, common_ground FROM fhc_accountability_sessions
+             WHERE family_id = ? ORDER BY opened_at DESC LIMIT 100');
+        $stmt->execute([$m['family_id']]);
+        $sessions = [];
+        foreach ($stmt->fetchAll() as $s) {
+            $state = $sessionState($s['id']);
+            $isParticipant = in_array($userId, $state['ids'], true);
+            $acc = $pdo->prepare('SELECT user_id, body, created_at FROM fhc_session_accounts WHERE session_id = ?'
+                . ($isParticipant && $state['everyone_heard'] ? '' : ' AND user_id = ?') . ' ORDER BY created_at');
+            $acc->execute($isParticipant && $state['everyone_heard'] ? [$s['id']] : [$s['id'], $userId]);
+            $s['common_ground'] = $s['common_ground'] !== '' ? $s['common_ground'] : null;
+            $s['participant_ids'] = $state['ids'];
+            $s['everyone_heard'] = $state['everyone_heard'];
+            $s['accounts'] = $acc->fetchAll();
+            $sessions[] = $s;
+        }
+        fhc_json(200, ['ok' => true, 'sessions' => $sessions]);
+    }
+
+    if ($method === 'POST' && $path === '/api/family/accountability') {
+        fhc_require_csrf($session);
+        $m = $getActiveMembership();
+        if ($m === null) fhc_json(400, ['ok' => false, 'message' => 'Create or join a family first.']);
+        $body = fhc_read_json_body();
+        $door = (string)($body['door'] ?? '');
+        $topic = trim((string)($body['topic'] ?? ''));
+        if (!in_array($door, ['support', 'accountability'], true)) fhc_json(400, ['ok' => false, 'message' => 'Choose Support or Accountability.']);
+        if ($topic === '' || mb_strlen($topic) > 200) fhc_json(400, ['ok' => false, 'message' => 'Say what the question is about (up to 200 characters).']);
+        // The opener is always a participant: no one opens a question they stand outside of.
+        $ids = array_values(array_unique(array_merge([$userId], array_map('strval', (array)($body['participantIds'] ?? [])))));
+        if (count($ids) > 20) fhc_json(400, ['ok' => false, 'message' => 'Too many participants.']);
+        $in = implode(',', array_fill(0, count($ids), '?'));
+        $chk = $pdo->prepare("SELECT COUNT(*) FROM fhc_family_members WHERE family_id = ? AND status = 'active' AND user_id IN ($in)");
+        $chk->execute(array_merge([$m['family_id']], $ids));
+        if ((int)$chk->fetchColumn() !== count($ids)) fhc_json(400, ['ok' => false, 'message' => 'Every participant must be a member of this family.']);
+        $id = bin2hex(random_bytes(16));
+        $pdo->beginTransaction();
+        try {
+            $pdo->prepare('INSERT INTO fhc_accountability_sessions (id, family_id, door, topic, opened_by_user_id) VALUES (?, ?, ?, ?, ?)')
+                ->execute([$id, $m['family_id'], $door, $topic, $userId]);
+            $ins = $pdo->prepare('INSERT INTO fhc_session_participants (session_id, user_id) VALUES (?, ?)');
+            foreach ($ids as $pid) $ins->execute([$id, $pid]);
+            $pdo->commit();
+        } catch (Throwable) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            fhc_json(500, ['ok' => false, 'message' => 'Could not open the question.']);
+        }
+        fhc_json(201, ['ok' => true, 'id' => $id]);
+    }
+
+    if ($method === 'POST' && preg_match('#^/api/family/accountability/([a-f0-9]+)/(account|close)$#i', $path, $matches)) {
+        fhc_require_csrf($session);
+        $m = $getActiveMembership();
+        $found = $m === null ? null : $findSession($matches[1], (string)$m['family_id']);
+        if ($found === null) fhc_json(404, ['ok' => false, 'message' => 'Question not found.']);
+        $state = $sessionState($found['id']);
+        if (!in_array($userId, $state['ids'], true)) fhc_json(403, ['ok' => false, 'message' => 'Only a participant can do that.']);
+        if ($found['status'] !== 'open') fhc_json(409, ['ok' => false, 'message' => 'This question is already closed.']);
+        $body = fhc_read_json_body();
+
+        if (strtolower($matches[2]) === 'account') {
+            $text = trim((string)($body['body'] ?? ''));
+            if ($text === '' || mb_strlen($text) > 4000) fhc_json(400, ['ok' => false, 'message' => 'Write your account (up to 4000 characters).']);
+            // An account can be revised until everyone has been heard; then it is fixed.
+            if ($state['everyone_heard']) fhc_json(409, ['ok' => false, 'message' => 'Everyone has been heard; accounts can no longer change.']);
+            $pdo->prepare('INSERT INTO fhc_session_accounts (session_id, user_id, body) VALUES (?, ?, ?)
+                 ON DUPLICATE KEY UPDATE body = VALUES(body)')->execute([$found['id'], $userId, $text]);
+            fhc_json(200, ['ok' => true]);
+        }
+
+        if (!$state['everyone_heard']) fhc_json(409, ['ok' => false, 'message' => 'Everyone must give their account before the question can close.']);
+        $ground = mb_substr(trim((string)($body['commonGround'] ?? '')), 0, 2000);
+        $upd = $pdo->prepare("UPDATE fhc_accountability_sessions SET status = 'closed', closed_by_user_id = ?, closed_at = UTC_TIMESTAMP(), common_ground = ?
+             WHERE id = ? AND status = 'open'");
+        $upd->execute([$userId, $ground, $found['id']]);
+        if ($upd->rowCount() === 0) fhc_json(409, ['ok' => false, 'message' => 'This question is already closed.']);
+        fhc_json(200, ['ok' => true]);
+    }
+
     // --- 4. Timeline ---
     if ($method === 'GET' && $path === '/api/family/timeline') {
         $m = $getActiveMembership();

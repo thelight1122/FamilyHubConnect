@@ -9,7 +9,7 @@ The step-by-step launch list lives in the Claude Doc
 
 1. Create a separate production MariaDB database and user in cPanel. Never
    reuse the staging database.
-2. Apply the SQL files in order, ending with `mariadb114_family_bank.sql`,
+2. Apply the SQL files in order, ending with `mariadb114_accountability.sql`,
    before uploading the API.
 3. Write the production `config.php` (database, site address, session length)
    and keep it out of reach of the web.
