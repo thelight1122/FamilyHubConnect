@@ -15,9 +15,9 @@ const STATUS_CONFIG = {
 export default function FamilyCourtPage() {
   const navigate = useNavigate();
   const [toast, showToast] = useToast();
-  const { currentUser } = useAuth();
-  // No accountability endpoint on the family server yet: the list is a preview.
-  const liveSessions = false;
+  const { currentUser, apiAuthEnabled } = useAuth();
+  // On the API, sessions are live; the reflection list below is the prototype preview.
+  const liveSessions = apiAuthEnabled;
   const { family, members, canUseLiveData } = useFamilyCore();
 
   const [localStats, setLocalStats] = useState({

@@ -15,7 +15,7 @@ until launch.
 - [x] Staging on cPanel with its own subdomain and SSL certificate.
 - [ ] Production database and launch steps. See `docs/PRODUCTION_SETUP.md`.
 - [ ] Legal review of the privacy policy and terms, children's data rules and retention.
-- [ ] Endpoints for the modules that are still previews: Accountability, Creator Studio, and media uploads.
+- [ ] Endpoints for the modules that are still previews: Creator Studio, and media uploads.
 
 ## Boundary
 
