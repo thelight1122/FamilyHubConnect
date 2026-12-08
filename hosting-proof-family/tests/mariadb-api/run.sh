@@ -23,9 +23,9 @@ export BASE="http://127.0.0.1:$API_PORT"
 WORK=$(mktemp -d)
 PHP_PID=""
 
-# Schema files in production order. The last one is applied by child_age_check.sh itself.
+# Schema files in production order. child_age_check.sh applies child_age_check itself.
 BASE_SQL=(auth_and_core chores_rewards_invites family_modules locations allowance_ledger managed_child_profiles child_usernames)
-ALL_SQL=("${BASE_SQL[@]}" child_age_check)
+ALL_SQL=("${BASE_SQL[@]}" child_age_check family_bank)
 
 cleanup() {
   [[ -n "$PHP_PID" ]] && kill "$PHP_PID" 2>/dev/null
@@ -90,6 +90,8 @@ echo; echo "=== child_login.sh (full schema)"
 load_schema "${ALL_SQL[@]}" && bash "$HERE/child_login.sh" || STATUS_ALL=1
 echo; echo "=== child_page.sh (full schema)"
 load_schema "${ALL_SQL[@]}" && bash "$HERE/child_page.sh" || STATUS_ALL=1
+echo; echo "=== family_bank.sh (full schema)"
+load_schema "${ALL_SQL[@]}" && bash "$HERE/family_bank.sh" || STATUS_ALL=1
 
 echo
 [[ $STATUS_ALL -eq 0 ]] && echo "All MariaDB API suites passed." || echo "Some MariaDB API suites failed."
