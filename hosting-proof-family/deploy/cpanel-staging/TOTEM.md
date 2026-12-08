@@ -84,3 +84,7 @@ Record conventions, ownership, risks, and useful reference information for this 
 ## 2026-12-08 — Password reset by email live (Claude Code, Verus)
 - Needs `sql/mariadb114_password_reset.sql`, a cPanel mailbox to send from, and in `config/fhc-staging.php`: `app_origin` and the `smtp` section (host, 465, smtps, mailbox as user/from, password). `/api/health` → `mail.transport: smtp`, `mail.app_origin_set: true`.
 - Live: `fhc-staging-20261208-0613.zip` (main `71b6e48`). Tracey confirmed the reset email arrives and the new password works.
+
+## 2026-12-08 — Family Bank loan repayments live (Claude Code, Verus)
+- Needs `sql/mariadb114_loan_repayments.sql` (ledger `repayment_of_loan_id`, loan status `repaid`).
+- Live: `fhc-staging-20261208-0810.zip` (main `bb11dfd`). Tracey confirmed repayments work.
