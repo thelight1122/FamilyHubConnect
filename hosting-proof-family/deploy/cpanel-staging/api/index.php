@@ -61,6 +61,20 @@ function fhc_db(array $cfg): PDO
     }
 }
 
+function fhc_media_status(?array $cfg): array
+{
+    $root = (string)($cfg['storage']['private_media_root'] ?? '');
+    return [
+        'root_configured' => $root !== '',
+        'root_exists' => $root !== '' && @is_dir($root),
+        'root_writable' => $root !== '' && @is_dir($root) && @is_writable($root),
+        'fileinfo_loaded' => class_exists('finfo'),
+        'open_basedir_set' => (string)ini_get('open_basedir') !== '',
+        'upload_max_filesize' => (string)ini_get('upload_max_filesize'),
+        'post_max_size' => (string)ini_get('post_max_size'),
+    ];
+}
+
 function fhc_read_json_body(): array
 {
     $raw = file_get_contents('php://input');
@@ -248,6 +262,8 @@ if ($method === 'GET' && $path === '/api/health') {
         'config_loaded' => $cfg !== null,
         'db_reachable' => $dbReachable,
         'db_error_code' => $dbErrorCode,
+        // Photo and voice storage, as yes/no answers only (no paths).
+        'media' => fhc_media_status($cfg),
     ]);
 }
 
