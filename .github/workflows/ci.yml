@@ -36,7 +36,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.5'
-          extensions: pdo_mysql, mbstring
+          extensions: pdo_mysql, mbstring, fileinfo
           coverage: none
       - run: docker pull mariadb:11.4
       - run: bash hosting-proof-family/tests/mariadb-api/run.sh

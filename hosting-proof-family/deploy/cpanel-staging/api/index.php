@@ -1354,6 +1354,149 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
         fhc_json(200, ['ok' => true]);
     }
 
+    // --- Private family media. Files live outside the web root and are served
+    // only to members of the family that owns them.
+    $mediaTypes = [
+        'image/jpeg' => ['photo', 'jpg'], 'image/png' => ['photo', 'png'], 'image/webp' => ['photo', 'webp'], 'image/gif' => ['photo', 'gif'],
+        'audio/webm' => ['voice', 'webm'], 'video/webm' => ['voice', 'webm'], 'audio/ogg' => ['voice', 'ogg'], 'application/ogg' => ['voice', 'ogg'],
+        'audio/mp4' => ['voice', 'm4a'], 'video/mp4' => ['voice', 'm4a'], 'audio/x-m4a' => ['voice', 'm4a'], 'audio/mpeg' => ['voice', 'mp3'],
+    ];
+    $mediaRoot = static function () use ($cfg): ?string {
+        $root = (string)($cfg['storage']['private_media_root'] ?? '');
+        return $root !== '' && is_dir($root) && is_writable($root) ? rtrim($root, '/\\') : null;
+    };
+    // Stores the uploaded file under <root>/<family_id>/ and records it; returns the media id.
+    $storeUpload = static function (string $familyId, string $expectedKind) use ($pdo, $userId, $cfg, $mediaTypes, $mediaRoot): string {
+        $root = class_exists('finfo') ? $mediaRoot() : null;
+        if ($root === null) fhc_json(503, ['ok' => false, 'message' => 'Photo and voice storage is not set up on the server yet.']);
+        $file = $_FILES['file'] ?? null;
+        if (!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file((string)$file['tmp_name'])) {
+            $tooBig = in_array($file['error'] ?? null, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true);
+            fhc_json($tooBig ? 413 : 400, ['ok' => false, 'message' => $tooBig ? 'That file is too large.' : 'Choose a file to upload.']);
+        }
+        $max = (int)($cfg['storage']['max_upload_bytes'] ?? 10 * 1024 * 1024);
+        $size = (int)filesize((string)$file['tmp_name']);
+        if ($size <= 0 || $size > $max) fhc_json(413, ['ok' => false, 'message' => 'That file is too large (limit ' . (int)round($max / 1048576) . ' MB).']);
+        // Trust the file's contents, not the name or the browser's claim.
+        $mime = (string)(new finfo(FILEINFO_MIME_TYPE))->file((string)$file['tmp_name']);
+        if (!isset($mediaTypes[$mime]) || $mediaTypes[$mime][0] !== $expectedKind) {
+            fhc_json(415, ['ok' => false, 'message' => $expectedKind === 'photo'
+                ? 'That file type is not supported. Choose a JPEG, PNG, WebP, or GIF photo.'
+                : 'That recording format is not supported.']);
+        }
+        $id = bin2hex(random_bytes(16));
+        $name = $id . '.' . $mediaTypes[$mime][1];
+        $dir = $root . DIRECTORY_SEPARATOR . $familyId;
+        if (!is_dir($dir) && !mkdir($dir, 0750, true) && !is_dir($dir)) fhc_json(500, ['ok' => false, 'message' => 'Could not store the file.']);
+        if (!move_uploaded_file((string)$file['tmp_name'], $dir . DIRECTORY_SEPARATOR . $name)) fhc_json(500, ['ok' => false, 'message' => 'Could not store the file.']);
+        $pdo->prepare('INSERT INTO fhc_media (id, family_id, uploaded_by_user_id, mime_type, size_bytes, file_name) VALUES (?, ?, ?, ?, ?, ?)')
+            ->execute([$id, $familyId, $userId, $mime, $size, $name]);
+        return $id;
+    };
+
+    if ($method === 'GET' && preg_match('#^/api/family/media/([a-f0-9]{32})$#', $path, $matches)) {
+        $m = $getActiveMembership();
+        $stmt = $pdo->prepare('SELECT family_id, mime_type, file_name FROM fhc_media WHERE id = ? AND family_id = ?');
+        $stmt->execute([$matches[1], $m['family_id'] ?? '']);
+        $media = $stmt->fetch();
+        $root = $mediaRoot();
+        $file = $media && $root !== null ? $root . DIRECTORY_SEPARATOR . $media['family_id'] . DIRECTORY_SEPARATOR . $media['file_name'] : null;
+        if ($file === null || !is_file($file)) fhc_json(404, ['ok' => false, 'message' => 'Not found.']);
+        header('Content-Type: ' . $media['mime_type']);
+        header('Content-Length: ' . filesize($file));
+        header('Cache-Control: private, max-age=3600');
+        header('Content-Disposition: inline');
+        header("Content-Security-Policy: default-src 'none'; sandbox");
+        readfile($file);
+        exit;
+    }
+
+    // --- Creator Studio: photo stories, voice memos and polls for the family.
+    if ($method === 'GET' && $path === '/api/family/creator') {
+        $m = $getActiveMembership();
+        if ($m === null) fhc_json(200, ['ok' => true, 'posts' => [], 'options' => [], 'votes' => [], 'likes' => []]);
+        $fid = $m['family_id'];
+        $q = static function (string $sql) use ($pdo, $fid): array { $s = $pdo->prepare($sql); $s->execute([$fid]); return $s->fetchAll(); };
+        $posts = array_map(static fn(array $p): array => [
+            'id' => $p['id'], 'author_id' => $p['author_id'], 'kind' => $p['kind'],
+            'caption' => $p['caption'] !== '' ? $p['caption'] : null,
+            'media_path' => $p['media_id'] !== null ? $fid . '/' . $p['media_id'] : null,
+            'duration_seconds' => $p['duration_seconds'] !== null ? (int)$p['duration_seconds'] : null,
+            'created_at' => $p['created_at'],
+        ], $q('SELECT id, author_id, kind, caption, media_id, duration_seconds, created_at FROM fhc_creator_posts WHERE family_id = ? ORDER BY created_at DESC LIMIT 100'));
+        $options = $q('SELECT o.id, o.post_id, o.label, o.position FROM fhc_poll_options o JOIN fhc_creator_posts p ON p.id = o.post_id WHERE p.family_id = ? ORDER BY o.position');
+        foreach ($options as &$o) $o['position'] = (int)$o['position'];
+        unset($o);
+        $votes = $q('SELECT v.post_id, v.option_id, v.voter_id FROM fhc_poll_votes v JOIN fhc_creator_posts p ON p.id = v.post_id WHERE p.family_id = ?');
+        $likes = $q('SELECT l.post_id, l.user_id FROM fhc_post_likes l JOIN fhc_creator_posts p ON p.id = l.post_id WHERE p.family_id = ?');
+        fhc_json(200, ['ok' => true, 'posts' => $posts, 'options' => $options, 'votes' => $votes, 'likes' => $likes]);
+    }
+
+    if ($method === 'POST' && $path === '/api/family/creator/media') {
+        fhc_require_csrf($session);
+        $m = $getActiveMembership();
+        if ($m === null) fhc_json(400, ['ok' => false, 'message' => 'Create or join a family first.']);
+        $kind = (string)($_POST['kind'] ?? '');
+        if (!in_array($kind, ['photo', 'voice'], true)) fhc_json(400, ['ok' => false, 'message' => 'Choose a photo or a voice memo.']);
+        $caption = mb_substr(trim((string)($_POST['caption'] ?? '')), 0, 500);
+        $duration = $kind === 'voice' && is_numeric($_POST['durationSeconds'] ?? null) ? max(0, min(3600, (int)$_POST['durationSeconds'])) : null;
+        $mediaId = $storeUpload((string)$m['family_id'], $kind);
+        $id = bin2hex(random_bytes(16));
+        $pdo->prepare('INSERT INTO fhc_creator_posts (id, family_id, author_id, kind, caption, media_id, duration_seconds) VALUES (?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$id, $m['family_id'], $userId, $kind, $caption, $mediaId, $duration]);
+        fhc_json(201, ['ok' => true, 'id' => $id]);
+    }
+
+    if ($method === 'POST' && $path === '/api/family/creator/polls') {
+        fhc_require_csrf($session);
+        $m = $getActiveMembership();
+        if ($m === null) fhc_json(400, ['ok' => false, 'message' => 'Create or join a family first.']);
+        $body = fhc_read_json_body();
+        $question = trim((string)($body['question'] ?? ''));
+        $labels = array_values(array_filter(array_map(static fn($o): string => mb_substr(trim((string)$o), 0, 120), (array)($body['options'] ?? [])), static fn(string $l): bool => $l !== ''));
+        if ($question === '' || mb_strlen($question) > 500) fhc_json(400, ['ok' => false, 'message' => 'Ask a question (up to 500 characters).']);
+        if (count($labels) < 2 || count($labels) > 10) fhc_json(400, ['ok' => false, 'message' => 'Give between 2 and 10 options.']);
+        $id = bin2hex(random_bytes(16));
+        $pdo->beginTransaction();
+        try {
+            $pdo->prepare("INSERT INTO fhc_creator_posts (id, family_id, author_id, kind, caption) VALUES (?, ?, ?, 'poll', ?)")
+                ->execute([$id, $m['family_id'], $userId, $question]);
+            $ins = $pdo->prepare('INSERT INTO fhc_poll_options (id, post_id, label, position) VALUES (?, ?, ?, ?)');
+            foreach ($labels as $i => $label) $ins->execute([bin2hex(random_bytes(16)), $id, $label, $i]);
+            $pdo->commit();
+        } catch (Throwable) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            fhc_json(500, ['ok' => false, 'message' => 'Could not publish the poll.']);
+        }
+        fhc_json(201, ['ok' => true, 'id' => $id]);
+    }
+
+    if ($method === 'POST' && preg_match('#^/api/family/creator/posts/([a-f0-9]+)/(vote|like)$#i', $path, $matches)) {
+        fhc_require_csrf($session);
+        $m = $getActiveMembership();
+        $stmt = $pdo->prepare('SELECT id, kind FROM fhc_creator_posts WHERE id = ? AND family_id = ?');
+        $stmt->execute([$matches[1], $m['family_id'] ?? '']);
+        $post = $stmt->fetch();
+        if (!$post) fhc_json(404, ['ok' => false, 'message' => 'Post not found.']);
+        $body = fhc_read_json_body();
+        if (strtolower($matches[2]) === 'vote') {
+            if ($post['kind'] !== 'poll') fhc_json(400, ['ok' => false, 'message' => 'Only polls take votes.']);
+            $opt = $pdo->prepare('SELECT id FROM fhc_poll_options WHERE id = ? AND post_id = ?');
+            $opt->execute([(string)($body['optionId'] ?? ''), $post['id']]);
+            if (!$opt->fetch()) fhc_json(400, ['ok' => false, 'message' => 'Choose one of the options.']);
+            // One vote each; voting again changes it.
+            $pdo->prepare('INSERT INTO fhc_poll_votes (post_id, voter_id, option_id) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE option_id = VALUES(option_id)')
+                ->execute([$post['id'], $userId, (string)$body['optionId']]);
+            fhc_json(200, ['ok' => true]);
+        }
+        if (!empty($body['liked'])) {
+            $pdo->prepare('INSERT IGNORE INTO fhc_post_likes (post_id, user_id) VALUES (?, ?)')->execute([$post['id'], $userId]);
+        } else {
+            $pdo->prepare('DELETE FROM fhc_post_likes WHERE post_id = ? AND user_id = ?')->execute([$post['id'], $userId]);
+        }
+        fhc_json(200, ['ok' => true]);
+    }
+
     // --- 4. Timeline ---
     if ($method === 'GET' && $path === '/api/family/timeline') {
         $m = $getActiveMembership();

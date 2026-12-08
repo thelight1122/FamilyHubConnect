@@ -2,7 +2,7 @@
 # Runs the real PHP API (deploy/cpanel-staging/api/index.php) against a throwaway
 # MariaDB 11.4 in Docker and drives it over HTTP like the app does.
 #
-# Needs: bash, curl, Docker, and PHP 8.x with the pdo_mysql and mbstring extensions
+# Needs: bash, curl, Docker, and PHP 8.x with the pdo_mysql, mbstring and fileinfo extensions
 # (loaded here from PHP's own ext folder if they are not enabled).
 #
 #   bash hosting-proof-family/tests/mariadb-api/run.sh
@@ -21,11 +21,14 @@ DB_PORT=${FHC_TEST_DB_PORT:-33061}
 API_PORT=${FHC_TEST_API_PORT:-8099}
 export BASE="http://127.0.0.1:$API_PORT"
 WORK=$(mktemp -d)
+mkdir -p "$WORK/media"
+MEDIA_FOR_PHP="$(cd "$WORK/media" && (pwd -W 2>/dev/null || pwd))"
+export MEDIA_DIR="$WORK/media"
 PHP_PID=""
 
 # Schema files in production order. child_age_check.sh applies child_age_check itself.
 BASE_SQL=(auth_and_core chores_rewards_invites family_modules locations allowance_ledger managed_child_profiles child_usernames)
-ALL_SQL=("${BASE_SQL[@]}" child_age_check family_bank accountability)
+ALL_SQL=("${BASE_SQL[@]}" child_age_check family_bank accountability creator_studio)
 
 cleanup() {
   [[ -n "$PHP_PID" ]] && kill "$PHP_PID" 2>/dev/null
@@ -60,6 +63,7 @@ return [
   'app_env' => 'mariadb-api-test',
   'db' => ['dsn' => 'mysql:host=127.0.0.1;port=$DB_PORT;dbname=fhc_test;charset=utf8mb4', 'user' => 'fhc', 'pass' => 'fhcpw'],
   'session' => ['cookie_name' => 'fhc_test_session', 'lifetime_sec' => 3600],
+  'storage' => ['private_media_root' => '$MEDIA_FOR_PHP', 'max_upload_bytes' => 200000],
 ];
 EOF
 cat > "$WORK/router.php" <<EOF
@@ -69,7 +73,7 @@ require '$ROOT_FOR_PHP/deploy/cpanel-staging/api/index.php';
 EOF
 PHP_ARGS=()
 EXT_DIR="$(dirname "$(php -r 'echo PHP_BINARY;')")/ext"
-for ext in pdo_mysql mbstring; do
+for ext in pdo_mysql mbstring fileinfo; do
   php -m | grep -qix "$ext" || PHP_ARGS+=(-d "extension_dir=$EXT_DIR" -d "extension=$ext")
 done
 php "${PHP_ARGS[@]}" -S "127.0.0.1:$API_PORT" "$WORK/router.php" >"$WORK/server.log" 2>&1 &
@@ -94,6 +98,8 @@ echo; echo "=== family_bank.sh (full schema)"
 load_schema "${ALL_SQL[@]}" && bash "$HERE/family_bank.sh" || STATUS_ALL=1
 echo; echo "=== accountability.sh (full schema)"
 load_schema "${ALL_SQL[@]}" && bash "$HERE/accountability.sh" || STATUS_ALL=1
+echo; echo "=== creator_studio.sh (full schema)"
+load_schema "${ALL_SQL[@]}" && bash "$HERE/creator_studio.sh" || STATUS_ALL=1
 
 echo
 [[ $STATUS_ALL -eq 0 ]] && echo "All MariaDB API suites passed." || echo "Some MariaDB API suites failed."
