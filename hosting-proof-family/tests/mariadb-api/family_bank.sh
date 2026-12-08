@@ -63,7 +63,7 @@ check "borrower withdraws" withdrawn "$(jget status)"
 
 req kid GET /api/family/bank
 check "balance includes the approved loan" 1700 "$(jget balances.0.balance_cents)"
-check "loan shows as a disbursement" loan_disbursement "$(jget entries.0.kind)"
+check "loan shows as a disbursement" 1 "$(php -r 'echo count(array_filter(json_decode($argv[1],true)["entries"],fn($e)=>$e["kind"]==="loan_disbursement"));' "$BODY")"
 
 echo "Savings goal"
 req kid POST /api/family/bank/goal '{"title":"Bike","targetCents":5000}'
