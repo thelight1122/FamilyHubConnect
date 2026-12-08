@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import Icon3D from '../components/Icon3D';
 import SectionArtwork from '../components/SectionArtwork';
 import { paths } from '../config/paths';
@@ -8,6 +8,8 @@ import useAuth from '../context/useAuth';
 export default function LoginPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  // A message passed along by another page, e.g. after a password reset.
+  const notice = useLocation().state?.notice ?? null;
   // Where to go after signing in, e.g. back to an invite link. Only same-site paths.
   const next = searchParams.get('next')?.startsWith('/') ? searchParams.get('next') : null;
   const { login, authMode, mockAuthEnabled, apiAuthEnabled } = useAuth();
@@ -78,6 +80,11 @@ export default function LoginPage() {
           </div>
 
           <form className="space-y-5" onSubmit={handleSubmit}>
+            {notice && (
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800" role="status">
+                {notice}
+              </div>
+            )}
             {authMode === 'unconfigured' && (
               <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800" role="status">
                 Production authentication is not configured.

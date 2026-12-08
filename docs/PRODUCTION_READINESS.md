@@ -15,7 +15,7 @@ until launch.
 - [x] Staging on cPanel with its own subdomain and SSL certificate.
 - [ ] Production database and launch steps. See `docs/PRODUCTION_SETUP.md`.
 - [ ] Legal review of the privacy policy and terms, children's data rules and retention.
-- [ ] Endpoints for the modules that are still previews: password reset by email.
+- [x] Every module runs on the PHP API (password reset by email was the last preview).
 
 ## Boundary
 

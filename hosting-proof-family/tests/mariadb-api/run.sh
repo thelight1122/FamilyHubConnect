@@ -24,11 +24,12 @@ WORK=$(mktemp -d)
 mkdir -p "$WORK/media"
 MEDIA_FOR_PHP="$(cd "$WORK/media" && (pwd -W 2>/dev/null || pwd))"
 export MEDIA_DIR="$WORK/media"
+export MAIL_LOG="$WORK/mail.log"
 PHP_PID=""
 
 # Schema files in production order. child_age_check.sh applies child_age_check itself.
 BASE_SQL=(auth_and_core chores_rewards_invites family_modules locations allowance_ledger managed_child_profiles child_usernames)
-ALL_SQL=("${BASE_SQL[@]}" child_age_check family_bank accountability creator_studio media_attachments)
+ALL_SQL=("${BASE_SQL[@]}" child_age_check family_bank accountability creator_studio media_attachments password_reset)
 
 cleanup() {
   [[ -n "$PHP_PID" ]] && kill "$PHP_PID" 2>/dev/null
@@ -64,6 +65,8 @@ return [
   'db' => ['dsn' => 'mysql:host=127.0.0.1;port=$DB_PORT;dbname=fhc_test;charset=utf8mb4', 'user' => 'fhc', 'pass' => 'fhcpw'],
   'session' => ['cookie_name' => 'fhc_test_session', 'lifetime_sec' => 3600],
   'storage' => ['private_media_root' => '$MEDIA_FOR_PHP', 'max_upload_bytes' => 200000],
+  'app_origin' => 'https://staging.test',
+  'mail' => ['transport' => 'log', 'log_path' => '$MEDIA_FOR_PHP/../mail.log', 'from' => 'noreply@staging.test'],
 ];
 EOF
 cat > "$WORK/router.php" <<EOF
@@ -102,6 +105,8 @@ echo; echo "=== creator_studio.sh (full schema)"
 load_schema "${ALL_SQL[@]}" && bash "$HERE/creator_studio.sh" || STATUS_ALL=1
 echo; echo "=== media_attachments.sh (full schema)"
 load_schema "${ALL_SQL[@]}" && bash "$HERE/media_attachments.sh" || STATUS_ALL=1
+echo; echo "=== password_reset.sh (full schema)"
+load_schema "${ALL_SQL[@]}" && bash "$HERE/password_reset.sh" || STATUS_ALL=1
 
 echo
 [[ $STATUS_ALL -eq 0 ]] && echo "All MariaDB API suites passed." || echo "Some MariaDB API suites failed."

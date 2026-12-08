@@ -9,7 +9,7 @@ The step-by-step launch list lives in the Claude Doc
 
 1. Create a separate production MariaDB database and user in cPanel. Never
    reuse the staging database.
-2. Apply the SQL files in order, ending with `mariadb114_media_attachments.sql`,
+2. Apply the SQL files in order, ending with `mariadb114_password_reset.sql`,
    before uploading the API.
 3. Write the production config file (database, site address, session length) as
    `config/fhc-staging.php` in a `config` folder above the site folder: that is
@@ -17,6 +17,9 @@ The step-by-step launch list lives in the Claude Doc
    Include `storage.private_media_root`: a folder outside `public_html` that the
    web server can write (chmod 0750), for family photos and voice memos. Use a
    different folder from staging.
+   Fill in `app_origin` (the site address used in password reset links) and the
+   `smtp` section (a cPanel mailbox, port 465, `smtps`) so reset emails can send.
+   `/api/health` shows `mail.transport` and `mail.app_origin_set`.
 4. Build the bundle with `package-release.ps1`; it refuses to package a build
    that mentions an outside backend.
 5. Keep a copy of the coming-soon page so launch can be undone.
