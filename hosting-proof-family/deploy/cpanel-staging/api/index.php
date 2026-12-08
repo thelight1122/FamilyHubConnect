@@ -75,6 +75,13 @@ function fhc_media_status(?array $cfg): array
     ];
 }
 
+// JSON body, or the form fields of a multipart upload (a photo with its text).
+function fhc_read_body(): array
+{
+    $type = (string)($_SERVER['CONTENT_TYPE'] ?? '');
+    return str_starts_with($type, 'multipart/form-data') ? $_POST : fhc_read_json_body();
+}
+
 function fhc_read_json_body(): array
 {
     $raw = file_get_contents('php://input');
@@ -1518,7 +1525,8 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
         $m = $getActiveMembership();
         if ($m === null) fhc_json(200, ['ok' => true, 'entries' => []]);
         $stmt = $pdo->prepare(
-            "SELECT id, family_id, author_id, kind, title, body, occurred_on, visibility, created_at
+            "SELECT id, family_id, author_id, kind, title, body, occurred_on, visibility, created_at,
+                    IF(photo_media_id IS NULL, NULL, CONCAT(family_id, '/', photo_media_id)) AS photo_path
              FROM fhc_timeline_entries
              WHERE family_id = ? AND (visibility = 'family' OR author_id = ?)
              ORDER BY occurred_on DESC, created_at DESC"
@@ -1531,18 +1539,24 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
         fhc_require_csrf($session);
         $m = $getActiveMembership();
         if ($m === null) fhc_json(400, ['ok' => false, 'message' => 'Create or join a family first.']);
-        $body = fhc_read_json_body();
+        $body = fhc_read_body();
         $kind = in_array($body['kind'] ?? '', ['memory', 'achievement', 'journal', 'milestone'], true) ? (string)$body['kind'] : 'memory';
         $title = trim((string)($body['title'] ?? ''));
         $text = trim((string)($body['body'] ?? ''));
         $occurredOn = trim((string)($body['occurredOn'] ?? gmdate('Y-m-d')));
-        $visibility = !empty($body['isPrivate']) ? 'private' : 'family';
+        $visibility = !empty($body['isPrivate']) && $body['isPrivate'] !== 'false' ? 'private' : 'family';
         if ($title === '') fhc_json(400, ['ok' => false, 'message' => 'Title is required.']);
+        $photoId = null;
+        if (isset($_FILES['file'])) {
+            // Photos go on family memories only, so a private entry never has a file others could open.
+            if ($kind !== 'memory' || $visibility !== 'family') fhc_json(400, ['ok' => false, 'message' => 'Photos can be added to family memories only.']);
+            $photoId = $storeUpload((string)$m['family_id'], 'photo');
+        }
         $id = bin2hex(random_bytes(16));
         $pdo->prepare(
-            'INSERT INTO fhc_timeline_entries (id, family_id, author_id, kind, title, body, occurred_on, visibility)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-        )->execute([$id, $m['family_id'], $userId, $kind, $title, $text, $occurredOn, $visibility]);
+            'INSERT INTO fhc_timeline_entries (id, family_id, author_id, kind, title, body, occurred_on, visibility, photo_media_id)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        )->execute([$id, $m['family_id'], $userId, $kind, $title, $text, $occurredOn, $visibility, $photoId]);
         fhc_json(201, ['ok' => true, 'id' => $id]);
     }
 
@@ -1728,7 +1742,9 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
         $check->execute([$fid]);
         $contacts = $pdo->prepare('SELECT * FROM fhc_sports_contacts WHERE family_id = ? ORDER BY created_at ASC');
         $contacts->execute([$fid]);
-        $msgs = $pdo->prepare('SELECT * FROM fhc_team_chat_messages WHERE family_id = ? ORDER BY created_at ASC LIMIT 100');
+        $msgs = $pdo->prepare("SELECT id, team_id, family_id, sender_id, body, created_at,
+                    IF(attachment_media_id IS NULL, NULL, CONCAT(family_id, '/', attachment_media_id)) AS attachment_path
+             FROM fhc_team_chat_messages WHERE family_id = ? ORDER BY created_at ASC LIMIT 100");
         $msgs->execute([$fid]);
         fhc_json(200, [
             'ok' => true,
@@ -1766,10 +1782,17 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
         fhc_require_csrf($session);
         $m = $getActiveMembership();
         if ($m === null) fhc_json(403, ['ok' => false, 'message' => 'Forbidden.']);
-        $body = fhc_read_json_body();
+        $body = fhc_read_body();
+        $teamId = (string)($body['teamId'] ?? '');
+        $text = mb_substr(trim((string)($body['body'] ?? '')), 0, 4000);
+        $team = $pdo->prepare('SELECT id FROM fhc_sports_teams WHERE id = ? AND family_id = ?');
+        $team->execute([$teamId, $m['family_id']]);
+        if (!$team->fetch()) fhc_json(404, ['ok' => false, 'message' => 'Team not found.']);
+        if ($text === '' && !isset($_FILES['file'])) fhc_json(400, ['ok' => false, 'message' => 'Write a message or attach a photo.']);
+        $attachmentId = isset($_FILES['file']) ? $storeUpload((string)$m['family_id'], 'photo') : null;
         $id = bin2hex(random_bytes(16));
-        $pdo->prepare('INSERT INTO fhc_team_chat_messages (id, team_id, family_id, sender_id, body) VALUES (?, ?, ?, ?, ?)')
-            ->execute([$id, (string)($body['teamId'] ?? ''), $m['family_id'], $userId, trim((string)($body['body'] ?? ''))]);
+        $pdo->prepare('INSERT INTO fhc_team_chat_messages (id, team_id, family_id, sender_id, body, attachment_media_id) VALUES (?, ?, ?, ?, ?, ?)')
+            ->execute([$id, $teamId, $m['family_id'], $userId, $text, $attachmentId]);
         fhc_json(201, ['ok' => true, 'id' => $id]);
     }
 

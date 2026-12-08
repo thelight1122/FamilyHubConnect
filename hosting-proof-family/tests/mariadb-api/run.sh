@@ -28,7 +28,7 @@ PHP_PID=""
 
 # Schema files in production order. child_age_check.sh applies child_age_check itself.
 BASE_SQL=(auth_and_core chores_rewards_invites family_modules locations allowance_ledger managed_child_profiles child_usernames)
-ALL_SQL=("${BASE_SQL[@]}" child_age_check family_bank accountability creator_studio)
+ALL_SQL=("${BASE_SQL[@]}" child_age_check family_bank accountability creator_studio media_attachments)
 
 cleanup() {
   [[ -n "$PHP_PID" ]] && kill "$PHP_PID" 2>/dev/null
@@ -100,6 +100,8 @@ echo; echo "=== accountability.sh (full schema)"
 load_schema "${ALL_SQL[@]}" && bash "$HERE/accountability.sh" || STATUS_ALL=1
 echo; echo "=== creator_studio.sh (full schema)"
 load_schema "${ALL_SQL[@]}" && bash "$HERE/creator_studio.sh" || STATUS_ALL=1
+echo; echo "=== media_attachments.sh (full schema)"
+load_schema "${ALL_SQL[@]}" && bash "$HERE/media_attachments.sh" || STATUS_ALL=1
 
 echo
 [[ $STATUS_ALL -eq 0 ]] && echo "All MariaDB API suites passed." || echo "Some MariaDB API suites failed."

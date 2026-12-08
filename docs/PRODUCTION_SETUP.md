@@ -9,7 +9,7 @@ The step-by-step launch list lives in the Claude Doc
 
 1. Create a separate production MariaDB database and user in cPanel. Never
    reuse the staging database.
-2. Apply the SQL files in order, ending with `mariadb114_creator_studio.sql`,
+2. Apply the SQL files in order, ending with `mariadb114_media_attachments.sql`,
    before uploading the API.
 3. Write the production config file (database, site address, session length) as
    `config/fhc-staging.php` in a `config` folder above the site folder: that is

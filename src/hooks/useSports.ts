@@ -1,6 +1,7 @@
 import { useApiModule } from './useApiModule';
 import useAuth from '../context/useAuth';
 import { failed, notAvailable } from './liveResult';
+import { isSupportedFamilyPhoto } from '../lib/media';
 
 export type EventKind = 'game' | 'practice' | 'other';
 
@@ -10,7 +11,7 @@ interface TeamContact { id: string; team_id: string; name: string; role: string 
 interface ChecklistItem { id: string; team_id: string; label: string; critical: boolean; packed: boolean }
 interface TeamMessage { id: string; team_id: string; author_id: string | null; sender_id?: string; body: string; attachment_path?: string | null; created_at: string }
 
-// Checklist items, contacts and photo attachments have no API endpoint yet.
+// Checklist items and contacts have no API endpoint yet. Chat photos go to the API's private media.
 export default function useSports(familyId: string | undefined) {
   const { currentUser } = useAuth();
   const api = useApiModule<{ teams: Team[]; events: TeamEvent[]; contacts: TeamContact[]; checklist: ChecklistItem[]; messages: TeamMessage[] }>(
@@ -36,7 +37,9 @@ export default function useSports(familyId: string | undefined) {
     setPacked: notAvailable,
     sendMessage: (teamId: string, body: string, attachment: File | null = null) =>
       attachment
-        ? Promise.resolve(failed('Photo attachments are coming soon.'))
+        ? isSupportedFamilyPhoto(attachment)
+          ? api.postForm('/api/family/sports/message', { teamId, body: body.trim() }, attachment)
+          : Promise.resolve(failed('That file type is not supported. Choose a JPEG, PNG, WebP, or GIF photo.'))
         : api.post('/api/family/sports/message', { teamId, body }),
   };
 }
