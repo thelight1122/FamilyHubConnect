@@ -228,3 +228,8 @@ Uncertainty / open:
 ## 2026-12-08 — Timeline thumbnails live on staging (Claude Code, Verus)
 - PR #44 (`b2dbc2e`): Timeline photos show as a square thumbnail beside the text; tapping opens the full-size view. Also made the Family Bank test find the loan entry by kind (same-second ordering flaked in CI).
 - Tracey uploaded `fhc-staging-20261208-0448.zip` (`index-CR9UfI0r.js` live) and confirmed the thumbnail and full-size view work.
+
+## 2026-12-08 — Password reset by email live on staging (Claude Code, Verus)
+- PR #46 (`71b6e48`): password reset by email on the PHP API. Same reply whether or not an account uses the address; one-time token (only its SHA-256 stored), one hour, at most 3 emails an hour per account; a new password cancels other links and signs the account out everywhere. Built-in SMTP client (smtps 465 / starttls 587) using the config's `smtp` section; `/api/health` shows `mail.transport` and `mail.app_origin_set`. New SQL `mariadb114_password_reset.sql`; MariaDB suite `password_reset.sh` (19 checks). SMTP checked by hand against a local fake server before staging.
+- Tracey ran the SQL, created the sending mailbox, set `app_origin` and `smtp` in `config/fhc-staging.php`, and uploaded `fhc-staging-20261208-0613.zip` (`index-DusqhS4L.js` live; health shows transport smtp, origin set). She confirmed the email arrives and the reset works end to end.
+- Every module now runs on the PHP API; no previews left. Open: loan repayments, savings-goal form, production database, legal review.
