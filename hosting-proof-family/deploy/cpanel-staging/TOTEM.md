@@ -73,3 +73,7 @@ Record conventions, ownership, risks, and useful reference information for this 
 ## 2026-12-08 — Creator Studio and private media live (Claude Code, Verus)
 - Needs `sql/mariadb114_creator_studio.sql`, a private folder outside `public_html` (0750), and in the config the API reads (`config/fhc-staging.php`, not a `config.php`): `'storage' => ['private_media_root' => '<folder>', 'max_upload_bytes' => 10 * 1024 * 1024]`. PHP `fileinfo` must be on.
 - Live: `fhc-staging-20261208-0157.zip` (main `646dacb`, `index-Byn_XJaj.js`). Tracey confirmed Creator Studio works signed in.
+
+## 2026-12-08 — Timeline and Team Chat photos live (Claude Code, Verus)
+- Needs `sql/mariadb114_media_attachments.sql` (after `mariadb114_creator_studio.sql`); uses the same private media storage, no config change. Tracey applied it, then uploaded `fhc-staging-20261208-0431.zip` (main `48e2897`). Confirmed working signed in.
+- `/api/health` `media` section (PR #41) is the first check if uploads fail.
