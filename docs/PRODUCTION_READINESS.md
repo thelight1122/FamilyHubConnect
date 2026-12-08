@@ -15,7 +15,7 @@ until launch.
 - [x] Staging on cPanel with its own subdomain and SSL certificate.
 - [ ] Production database and launch steps. See `docs/PRODUCTION_SETUP.md`.
 - [ ] Legal review of the privacy policy and terms, children's data rules and retention.
-- [ ] Endpoints for the modules that are still previews: media in Timeline and Team Chat, and password reset by email.
+- [ ] Endpoints for the modules that are still previews: password reset by email.
 
 ## Boundary
 

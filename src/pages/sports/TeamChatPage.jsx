@@ -84,7 +84,7 @@ export default function TeamChatPage() {
 
   const attach = () => {
     if (prototype) {
-      showToast('No live attachment storage configured yet.');
+      showToast('Photo attachments save when you are signed in to your family.');
       return;
     }
     if (!live) {

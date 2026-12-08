@@ -58,5 +58,20 @@ export function useApiModule<T>(endpoint: string, initialData: T, enabled: boole
     [active, csrfToken, reload]
   );
 
-  return { active, data, error, reload, post };
+  // Posts form fields with an optional file (a photo upload), then reloads.
+  const postForm = useCallback(
+    async (path: string, fields: Record<string, string>, file: Blob | null): Promise<LiveResult> => {
+      if (!active) return failed('Sign in to a live family first.');
+      const form = new FormData();
+      for (const [key, value] of Object.entries(fields)) form.append(key, value);
+      if (file) form.append('file', file, file instanceof File ? file.name : 'upload');
+      const res = await apiRequest(path, { method: 'POST', body: form, csrfToken });
+      if (!res.ok) return failed(res.data.message ?? (res.status === 413 ? 'That file is too large.' : 'Could not save.'));
+      await reload();
+      return { ok: true };
+    },
+    [active, csrfToken, reload]
+  );
+
+  return { active, data, error, reload, post, postForm };
 }

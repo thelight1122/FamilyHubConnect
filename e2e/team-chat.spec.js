@@ -39,11 +39,11 @@ test.describe('TeamChatPage', () => {
 
   test('attach button shows live storage toast', async ({ page }) => {
     await page.locator('button').filter({ has: page.locator('.material-symbols-outlined:text("add")') }).first().click();
-    await expect(page.getByText('No live attachment storage configured yet.')).toBeVisible();
+    await expect(page.getByText('Photo attachments save when you are signed in to your family.')).toBeVisible();
   });
 
   test('image button shows live storage toast', async ({ page }) => {
     await page.locator('button').filter({ has: page.locator('.material-symbols-outlined:text("image")') }).click();
-    await expect(page.getByText('No live attachment storage configured yet.')).toBeVisible();
+    await expect(page.getByText('Photo attachments save when you are signed in to your family.')).toBeVisible();
   });
 });
