@@ -217,3 +217,10 @@ Uncertainty / open:
 - Deploy: the first upload left the 0117 bundle live (checked index hash and Last-Modified); the re-upload of `fhc-staging-20261208-0157.zip` took. Uploads then said storage was not set up until Tracey fixed the server config. My deploy note had said "config.php"; the API reads `config/fhc-staging.php` above the site folder, and the `storage` line must be in that file.
 - PR #41 (open): `/api/health` gains a `media` section (yes/no only) to diagnose this.
 - Tracey confirmed signed in: photo, voice memo, poll votes and likes work.
+
+## 2026-12-08 — Timeline and Team Chat photos live on staging (Claude Code, Verus)
+- PR #41 (`e6c9d6f`): `/api/health` reports photo storage (yes/no only). Staging shows storage configured, writable, fileinfo on.
+- PR #43 (`48e2897`): photos on family Timeline memories (refused on private entries) and Team Chat messages, using the private media storage; Team Chat now checks the team belongs to the sender's family; tapping a family photo opens it full size. New SQL `mariadb114_media_attachments.sql`; MariaDB suite `media_attachments.sh` (15 checks).
+- Tracey ran the SQL and uploaded `fhc-staging-20261208-0431.zip` (`index-sZ08JJnZ.js` live). Signed in, she confirmed photos work. Entries saved before #43 have no photo (the old API dropped it).
+- Follow-up asked for: Timeline photos as thumbnails until tapped (this PR).
+- Only preview left: password reset by email.

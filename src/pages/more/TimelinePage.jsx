@@ -70,17 +70,21 @@ function PhotoCard({ entry }) {
         <div className="absolute -left-[11px] top-0 w-5 h-5 rounded-full bg-primary flex items-center justify-center ring-4 ring-white">
           <span className="material-symbols-outlined text-[12px] text-white">{entry.icon}</span>
         </div>
-        <div className="rounded-xl overflow-hidden shadow-sm border border-slate-100 bg-white">
-          <FamilyMedia
-            url={entry.image}
-            loading={entry.loadingPhoto}
-            label={entry.title}
-            className="aspect-video w-full object-cover"
-          />
-          <div className="p-4">
+        {/* A thumbnail; tapping it opens the photo full size. */}
+        <div className="flex gap-4 rounded-xl overflow-hidden shadow-sm border border-slate-100 bg-white p-3">
+          <div className="size-24 shrink-0 overflow-hidden rounded-lg bg-slate-100">
+            <FamilyMedia
+              url={entry.image}
+              loading={entry.loadingPhoto}
+              label={entry.title}
+              frameClassName="block size-full"
+              className="size-full object-cover"
+            />
+          </div>
+          <div className="flex min-w-0 flex-1 flex-col">
             <p className="font-bold text-lg mb-1">{entry.title}</p>
-            <p className="text-slate-600 text-sm mb-4">{entry.body}</p>
-            <div className="flex items-center justify-between">
+            <p className="text-slate-600 text-sm mb-2">{entry.body}</p>
+            <div className="mt-auto flex items-center justify-between">
               <span className="text-xs text-slate-500">{entry.sharedBy}</span>
               <span className="text-xs text-slate-400">{entry.date}</span>
             </div>
