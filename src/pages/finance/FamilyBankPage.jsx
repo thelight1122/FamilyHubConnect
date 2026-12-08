@@ -5,7 +5,7 @@ import { paths } from '../../config/paths';
 import { useState } from 'react';
 import useToast from '../../hooks/useToast';
 import useFamilyCore from '../../hooks/useFamilyCore';
-import useFinance, { formatCents } from '../../hooks/useFinance';
+import useFinance, { formatCents, owedCents } from '../../hooks/useFinance';
 import Toast from '../../components/Toast';
 
 // Family Bank: ledger, wallets and loan approvals. Balances are the allowance ledger.
@@ -65,7 +65,7 @@ export default function FamilyBankPage() {
 
       {isParentView
         ? <ParentBankView navigate={navigate} finance={finance} members={members} showToast={showToast} />
-        : <ChildWalletView navigate={navigate} finance={finance} />}
+        : <ChildWalletView navigate={navigate} finance={finance} showToast={showToast} />}
     </div>
   );
 }
@@ -76,7 +76,7 @@ export default function FamilyBankPage() {
 function ParentBankView({ navigate, finance, members, showToast }) {
   const pendingPitches = finance.pendingLoans;
   const activeLoans = finance.approvedLoans;
-  const activeLoanCents = activeLoans.reduce((sum, loan) => sum + loan.amount_cents, 0);
+  const activeLoanCents = activeLoans.reduce((sum, loan) => sum + owedCents(loan), 0);
   const nameOf = (userId) => members.find((m) => m.user_id === userId)?.display_name ?? 'Family member';
 
   const decide = async (loanId, approve) => {
@@ -143,13 +143,7 @@ function ParentBankView({ navigate, finance, members, showToast }) {
         <h3 className="text-slate-900 dark:text-slate-100 text-xl font-bold tracking-tight mb-4">Active Loans</h3>
         <div className="grid grid-cols-1 gap-4">
           {activeLoans.map((loan) => (
-            <div key={loan.id} className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
-              <div className="min-w-0">
-                <p className="text-sm font-bold">{nameOf(loan.borrower_id)}</p>
-                <p className="text-xs text-slate-500 truncate">{loan.purpose}</p>
-              </div>
-              <p className="font-extrabold">{formatCents(loan.amount_cents)}</p>
-            </div>
+            <RepayableLoan key={loan.id} loan={loan} title={nameOf(loan.borrower_id)} finance={finance} showToast={showToast} />
           ))}
           {activeLoans.length === 0 && (
             <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-6 text-center shadow-sm dark:border-slate-700 dark:bg-slate-800">
@@ -177,6 +171,52 @@ function ParentBankView({ navigate, finance, members, showToast }) {
 }
 
 // ----------------------------------------------------------------------------
+// LOAN REPAYMENT
+// ----------------------------------------------------------------------------
+// A loan card with what is still owed and a small form to repay it from the
+// borrower's wallet.
+function RepayableLoan({ loan, title, finance, showToast }) {
+  const [amount, setAmount] = useState('');
+  const [busy, setBusy] = useState(false);
+  const owed = owedCents(loan);
+  const repay = async (event) => {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    const outcome = await finance.repayLoan(loan.id, amount);
+    setBusy(false);
+    if (outcome.ok) setAmount('');
+    showToast(outcome.ok ? 'Repayment recorded' : outcome.message);
+  };
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm font-bold">{title}</p>
+          <p className="text-xs text-slate-500 truncate">{loan.purpose}</p>
+        </div>
+        <div className="text-right">
+          <p className="font-extrabold">{formatCents(owed)}</p>
+          <p className="text-[11px] text-slate-500">owed of {formatCents(loan.amount_cents)}</p>
+        </div>
+      </div>
+      {finance.live && (
+        <form onSubmit={repay} className="mt-3 flex gap-2">
+          <input
+            type="number" min="0.01" step="0.01" inputMode="decimal" required
+            value={amount} onChange={(e) => setAmount(e.target.value)} disabled={busy}
+            aria-label={`Repayment amount for ${loan.purpose}`} placeholder="Amount"
+            className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+          />
+          <button type="button" onClick={() => setAmount((owed / 100).toFixed(2))} disabled={busy} className="rounded-xl bg-slate-100 px-3 py-2 text-xs font-bold text-slate-600">All</button>
+          <button type="submit" disabled={busy} className="rounded-xl bg-primary px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{busy ? 'Saving…' : 'Repay'}</button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+// ----------------------------------------------------------------------------
 // CHILD WALLET VIEW
 // ----------------------------------------------------------------------------
 const ENTRY_ICONS = {
@@ -189,7 +229,7 @@ const ENTRY_ICONS = {
   adjustment: 'tune',
 };
 
-function ChildWalletView({ navigate, finance }) {
+function ChildWalletView({ navigate, finance, showToast }) {
   const transactions = finance.live
     ? finance.myEntries.map((entry) => ({
         id: entry.id,
@@ -282,6 +322,16 @@ function ChildWalletView({ navigate, finance }) {
         <div className="absolute -bottom-16 -right-16 w-48 h-48 bg-white/5 rounded-full group-hover:scale-110 transition-transform duration-700"></div>
         <div className="absolute -top-8 -left-8 w-24 h-24 bg-white/5 rounded-full"></div>
       </section>
+
+      {/* My Loans: what I still owe, repaid from my wallet */}
+      {finance.live && finance.approvedLoans.length > 0 && (
+        <section className="mx-4 mb-6 space-y-3">
+          <h3 className="text-lg font-bold tracking-tight">My Loans</h3>
+          {finance.approvedLoans.map((loan) => (
+            <RepayableLoan key={loan.id} loan={loan} title="You owe" finance={finance} showToast={showToast} />
+          ))}
+        </section>
+      )}
 
       {/* Quick Actions */}
       <section className="grid grid-cols-2 gap-4 mx-4 mb-6">

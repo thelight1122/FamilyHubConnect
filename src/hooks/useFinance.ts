@@ -5,7 +5,10 @@ import { failed, type LiveResult } from './liveResult';
 type Entry = { id: string; member_id: string; amount_cents: number; kind: string; note: string | null; created_at: string };
 type Balance = { member_id: string | null; balance_cents: number | null };
 type Goal = { id: string; member_id: string; title: string; target_cents: number };
-type Loan = { id: string; borrower_id: string; amount_cents: number; purpose: string; status: string; created_at: string };
+type Loan = { id: string; borrower_id: string; amount_cents: number; repaid_cents?: number; purpose: string; status: string; created_at: string };
+
+// What is still owed on a loan.
+export const owedCents = (loan: Loan) => Math.max(0, loan.amount_cents - (loan.repaid_cents ?? 0));
 type BankData = { entries: Entry[]; balances: Balance[]; goals: Goal[]; loans: Loan[] };
 
 export const toCents = (dollars: string | number) => Math.round(Number(dollars) * 100);
@@ -48,6 +51,12 @@ export default function useFinance(familyId: string | undefined) {
     requestLoan,
     decideLoan: (id: string, approve: boolean) => api.post(`/api/family/bank/loans/${id}/decide`, { approve }),
     withdrawLoan: (id: string) => api.post(`/api/family/bank/loans/${id}/withdraw`, {}),
+    // Paid from the borrower's wallet; the borrower or a family adult records it.
+    repayLoan: (id: string, dollars: string | number): Promise<LiveResult> => {
+      const amountCents = toCents(dollars);
+      if (!Number.isFinite(amountCents) || amountCents <= 0) return Promise.resolve(failed('Enter an amount above $0.'));
+      return api.post(`/api/family/bank/loans/${id}/repay`, { amountCents });
+    },
     setGoal: (title: string, target: string | number) =>
       api.post('/api/family/bank/goal', { title: title.trim(), targetCents: toCents(target) }),
     userId,
