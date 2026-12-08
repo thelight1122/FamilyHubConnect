@@ -150,6 +150,7 @@ export default function TeamChatPage() {
                   url={attachments.urls[msg.attachmentPath]}
                   loading={attachments.loading}
                   label={`Photo from ${msg.sender}`}
+                  frameClassName="block"
                   className="max-w-[240px] rounded-xl border border-slate-200"
                 />
               )}
