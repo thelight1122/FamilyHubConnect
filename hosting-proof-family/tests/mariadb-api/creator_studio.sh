@@ -32,6 +32,11 @@ check "child signs in" 200 "$STATUS"
 req stranger POST /api/auth/signup '{"email":"studiostranger@test.local","password":"strangerpw1","displayName":"Stranger"}'
 req stranger POST /api/family '{"name":"Other Studio Family","displayName":"Stranger"}'
 
+echo "Health reports media storage"
+req parent GET /api/health
+check "storage folder writable" true "$(jget media.root_writable)"
+check "fileinfo loaded" true "$(jget media.fileinfo_loaded)"
+
 echo "Photo and voice posts"
 upload kid photo "$FILES/pic.png" "Our dog"
 check "child posts a photo" 201 "$STATUS"
