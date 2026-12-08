@@ -211,3 +211,9 @@ Uncertainty / open:
 - PR #38 (`0965133`): Accountability sessions on the PHP API, per docs/SPEC-ACCOUNTABILITY-REFRAME-2026-09-18.md. Topic not defendant; Support or Accountability door; opener always a participant; family sees open questions and participants; each participant sees only their own account (revisable) until everyone is heard, then all accounts and they are fixed; close with common ground only after everyone is heard. New SQL `mariadb114_accountability.sql`; MariaDB suite `accountability.sh` (23 checks).
 - Tracey ran the SQL and uploaded `fhc-staging-20261208-0117.zip`; live `index-HnEDgiDW.js` matches. Signed in, she confirmed the full flow works.
 - Not ported: the Arbiter `session_records` table (no engine writes it yet). Previews still without endpoints: Creator Studio, media uploads, password reset.
+
+## 2026-12-08 — Creator Studio and private media live on staging (Claude Code, Verus)
+- PR #40 (`646dacb`): Creator Studio on the PHP API (photo stories, voice memos, polls, votes, likes) and private family media: files under `storage.private_media_root` outside the web root, one folder per family, served by `GET /api/family/media/{id}` only to members of that family; type checked from contents (fileinfo); size limit `storage.max_upload_bytes`. New SQL `mariadb114_creator_studio.sql`; MariaDB suite `creator_studio.sh`.
+- Deploy: the first upload left the 0117 bundle live (checked index hash and Last-Modified); the re-upload of `fhc-staging-20261208-0157.zip` took. Uploads then said storage was not set up until Tracey fixed the server config. My deploy note had said "config.php"; the API reads `config/fhc-staging.php` above the site folder, and the `storage` line must be in that file.
+- PR #41 (open): `/api/health` gains a `media` section (yes/no only) to diagnose this.
+- Tracey confirmed signed in: photo, voice memo, poll votes and likes work.
