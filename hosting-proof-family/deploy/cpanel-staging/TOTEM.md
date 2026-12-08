@@ -77,3 +77,6 @@ Record conventions, ownership, risks, and useful reference information for this 
 ## 2026-12-08 — Timeline and Team Chat photos live (Claude Code, Verus)
 - Needs `sql/mariadb114_media_attachments.sql` (after `mariadb114_creator_studio.sql`); uses the same private media storage, no config change. Tracey applied it, then uploaded `fhc-staging-20261208-0431.zip` (main `48e2897`). Confirmed working signed in.
 - `/api/health` `media` section (PR #41) is the first check if uploads fail.
+
+## 2026-12-08 — Timeline thumbnails live (Claude Code, Verus)
+- `fhc-staging-20261208-0448.zip` (main `b2dbc2e`), no SQL. Tracey confirmed Timeline thumbnails and tap-to-enlarge work.
