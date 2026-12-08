@@ -224,3 +224,7 @@ Uncertainty / open:
 - Tracey ran the SQL and uploaded `fhc-staging-20261208-0431.zip` (`index-sZ08JJnZ.js` live). Signed in, she confirmed photos work. Entries saved before #43 have no photo (the old API dropped it).
 - Follow-up asked for: Timeline photos as thumbnails until tapped (this PR).
 - Only preview left: password reset by email.
+
+## 2026-12-08 — Timeline thumbnails live on staging (Claude Code, Verus)
+- PR #44 (`b2dbc2e`): Timeline photos show as a square thumbnail beside the text; tapping opens the full-size view. Also made the Family Bank test find the loan entry by kind (same-second ordering flaked in CI).
+- Tracey uploaded `fhc-staging-20261208-0448.zip` (`index-CR9UfI0r.js` live) and confirmed the thumbnail and full-size view work.
