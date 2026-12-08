@@ -103,7 +103,7 @@ export const standardOrbRegistry = Object.freeze([
   {
     id: orbIds.FINANCE_LEARNING,
     label: 'Finance Learning Orb',
-    routes: [paths.finance, paths.financeMarket, paths.financeLoan, paths.financeLoanConfirmation],
+    routes: [paths.finance, paths.financeBank, paths.financeMarket, paths.financeLoan, paths.financeLoanConfirmation],
     rolePermissions: [rolePermissions.ADULT, rolePermissions.CHILD],
     dataClassification: dataClassification.HOUSEHOLD_OPERATIONAL,
     aiAccessLevel: aiAccessLevels.AI_SAFE_SHADOW_ONLY,
