@@ -80,3 +80,7 @@ Record conventions, ownership, risks, and useful reference information for this 
 
 ## 2026-12-08 — Timeline thumbnails live (Claude Code, Verus)
 - `fhc-staging-20261208-0448.zip` (main `b2dbc2e`), no SQL. Tracey confirmed Timeline thumbnails and tap-to-enlarge work.
+
+## 2026-12-08 — Password reset by email live (Claude Code, Verus)
+- Needs `sql/mariadb114_password_reset.sql`, a cPanel mailbox to send from, and in `config/fhc-staging.php`: `app_origin` and the `smtp` section (host, 465, smtps, mailbox as user/from, password). `/api/health` → `mail.transport: smtp`, `mail.app_origin_set: true`.
+- Live: `fhc-staging-20261208-0613.zip` (main `71b6e48`). Tracey confirmed the reset email arrives and the new password works.
