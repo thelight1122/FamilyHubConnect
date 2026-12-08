@@ -16,7 +16,7 @@ export default function LoanPage() {
   // With live data the family membership decides the view; the toggle is
   // only for reviewing the prototype.
   const [prototypeParentView, setIsParentView] = useState(currentMember.role === 'parent');
-  const isParentView = finance.live ? membership?.role === 'adult' : prototypeParentView;
+  const isParentView = finance.live ? ['adult', 'owner'].includes(membership?.role) : prototypeParentView;
 
   return (
     <div className="min-h-screen bg-background-light dark:bg-background-dark text-slate-900 dark:text-slate-100 font-display flex flex-col pb-24">
@@ -84,13 +84,11 @@ function ParentLoanView({ navigate }) {
 // CHILD LOAN PITCH VIEW (Pitch Request)
 // ----------------------------------------------------------------------------
 function ChildLoanPitchView({ navigate, finance, showToast }) {
-  // No loan endpoint on the family server yet: the pitch is a preview.
-  const liveLoans = false;
   const [purpose, setPurpose] = useState('');
   const [amount, setAmount] = useState('');
 
   const submit = async () => {
-    if (liveLoans) {
+    {
       if (!finance.live) {
         showToast(FAMILY_NOT_READY);
         return;
@@ -219,7 +217,7 @@ function ChildLoanPitchView({ navigate, finance, showToast }) {
       <div className="p-4 pt-3 bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800 sticky bottom-0 z-20">
         <button 
           onClick={submit}
-          disabled={liveLoans && !finance.live}
+          disabled={!finance.live}
           className="disabled:opacity-50 w-full bg-primary hover:bg-primary/90 text-white font-bold py-4 rounded-xl shadow-lg shadow-primary/30 transition-all flex items-center justify-center gap-2 active:scale-[0.98]"
         >
           <span className="text-[15px] tracking-wide">Submit Pitch to Parents</span>

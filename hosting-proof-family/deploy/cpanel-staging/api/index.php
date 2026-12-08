@@ -1117,6 +1117,144 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
         fhc_json(201, ['ok' => true, 'id' => $id]);
     }
 
+    // --- Family Bank: balances from the allowance ledger, plus loans and goals.
+    // A child sees only their own money; an adult sees the whole family's.
+    if ($method === 'GET' && $path === '/api/family/bank') {
+        $m = $getActiveMembership();
+        if ($m === null) fhc_json(200, ['ok' => true, 'entries' => [], 'balances' => [], 'goals' => [], 'loans' => []]);
+        $familyId = (string)$m['family_id'];
+        $adult = $isAdultRole((string)$m['role']);
+        $only = $adult ? '' : ' AND %s = ?';
+        $args = $adult ? [$familyId] : [$familyId, $userId];
+        $kinds = ['chore_credit' => 'reward', 'parent_deposit' => 'deposit', 'payout' => 'withdrawal'];
+
+        $stmt = $pdo->prepare('SELECT id, member_user_id, entry_type, amount_cents, note, created_at FROM fhc_allowance_ledger
+             WHERE family_id = ?' . sprintf($only, 'member_user_id') . ' ORDER BY created_at DESC LIMIT 50');
+        $stmt->execute($args);
+        $entries = array_map(static fn(array $e): array => [
+            'id' => $e['id'],
+            'member_id' => $e['member_user_id'],
+            'amount_cents' => (int)$e['amount_cents'],
+            'kind' => $kinds[$e['entry_type']] ?? $e['entry_type'],
+            'note' => $e['note'] !== '' ? $e['note'] : null,
+            'created_at' => $e['created_at'],
+        ], $stmt->fetchAll());
+
+        $stmt = $pdo->prepare('SELECT member_user_id, SUM(amount_cents) AS balance_cents FROM fhc_allowance_ledger
+             WHERE family_id = ?' . sprintf($only, 'member_user_id') . ' GROUP BY member_user_id');
+        $stmt->execute($args);
+        $balances = array_map(static fn(array $b): array => [
+            'member_id' => $b['member_user_id'],
+            'balance_cents' => (int)$b['balance_cents'],
+        ], $stmt->fetchAll());
+
+        $stmt = $pdo->prepare('SELECT id, member_user_id, title, target_cents FROM fhc_savings_goals
+             WHERE family_id = ?' . sprintf($only, 'member_user_id'));
+        $stmt->execute($args);
+        $goals = array_map(static fn(array $g): array => [
+            'id' => $g['id'],
+            'member_id' => $g['member_user_id'],
+            'title' => $g['title'],
+            'target_cents' => (int)$g['target_cents'],
+        ], $stmt->fetchAll());
+
+        $stmt = $pdo->prepare('SELECT id, borrower_user_id, amount_cents, purpose, status, created_at FROM fhc_loan_requests
+             WHERE family_id = ?' . sprintf($only, 'borrower_user_id') . ' ORDER BY created_at DESC LIMIT 100');
+        $stmt->execute($args);
+        $loans = array_map(static fn(array $l): array => [
+            'id' => $l['id'],
+            'borrower_id' => $l['borrower_user_id'],
+            'amount_cents' => (int)$l['amount_cents'],
+            'purpose' => $l['purpose'],
+            'status' => $l['status'],
+            'created_at' => $l['created_at'],
+        ], $stmt->fetchAll());
+
+        fhc_json(200, ['ok' => true, 'entries' => $entries, 'balances' => $balances, 'goals' => $goals, 'loans' => $loans]);
+    }
+
+    if ($method === 'POST' && $path === '/api/family/bank/loans') {
+        fhc_require_csrf($session);
+        $m = $getActiveMembership();
+        if ($m === null) fhc_json(400, ['ok' => false, 'message' => 'Create or join a family first.']);
+        $body = fhc_read_json_body();
+        $amountCents = (int)($body['amountCents'] ?? 0);
+        $purpose = trim((string)($body['purpose'] ?? ''));
+        if ($amountCents <= 0 || $amountCents > 1000000) {
+            fhc_json(400, ['ok' => false, 'message' => 'Enter an amount between $0.01 and $10,000.']);
+        }
+        if ($purpose === '' || mb_strlen($purpose) > 500) {
+            fhc_json(400, ['ok' => false, 'message' => 'Describe what the money is for (up to 500 characters).']);
+        }
+        $pending = $pdo->prepare("SELECT COUNT(*) FROM fhc_loan_requests WHERE family_id = ? AND borrower_user_id = ? AND status = 'pending'");
+        $pending->execute([$m['family_id'], $userId]);
+        if ((int)$pending->fetchColumn() >= 5) {
+            fhc_json(429, ['ok' => false, 'message' => 'You already have 5 requests waiting. Wait for an answer first.']);
+        }
+        $id = bin2hex(random_bytes(16));
+        $pdo->prepare('INSERT INTO fhc_loan_requests (id, family_id, borrower_user_id, amount_cents, purpose) VALUES (?, ?, ?, ?, ?)')
+            ->execute([$id, $m['family_id'], $userId, $amountCents, $purpose]);
+        fhc_json(201, ['ok' => true, 'id' => $id]);
+    }
+
+    if ($method === 'POST' && preg_match('#^/api/family/bank/loans/([a-f0-9]+)/(decide|withdraw)$#i', $path, $matches)) {
+        fhc_require_csrf($session);
+        $m = $getActiveMembership();
+        if ($m === null) fhc_json(404, ['ok' => false, 'message' => 'Loan request not found.']);
+        $deciding = strtolower($matches[2]) === 'decide';
+        if ($deciding && !$isAdultRole((string)$m['role'])) {
+            fhc_json(403, ['ok' => false, 'message' => 'Only an adult can approve or decline a loan.']);
+        }
+        $body = fhc_read_json_body();
+        $approve = $deciding && !empty($body['approve']);
+
+        $pdo->beginTransaction();
+        try {
+            $stmt = $pdo->prepare('SELECT id, borrower_user_id, amount_cents, purpose, status FROM fhc_loan_requests WHERE id = ? AND family_id = ? FOR UPDATE');
+            $stmt->execute([$matches[1], $m['family_id']]);
+            $loan = $stmt->fetch();
+            if (!$loan || (!$deciding && $loan['borrower_user_id'] !== $userId)) {
+                $pdo->rollBack();
+                fhc_json(404, ['ok' => false, 'message' => 'Loan request not found.']);
+            }
+            if ($loan['status'] !== 'pending') {
+                $pdo->rollBack();
+                fhc_json(409, ['ok' => false, 'message' => 'This loan request has already been decided.']);
+            }
+            $status = $deciding ? ($approve ? 'approved' : 'declined') : 'withdrawn';
+            $pdo->prepare('UPDATE fhc_loan_requests SET status = ?, decided_by_user_id = ?, decided_at = UTC_TIMESTAMP() WHERE id = ?')
+                ->execute([$status, $deciding ? $userId : null, $loan['id']]);
+            if ($approve) {
+                $pdo->prepare(
+                    "INSERT INTO fhc_allowance_ledger (id, family_id, member_user_id, created_by_user_id, loan_id, entry_type, amount_cents, note)
+                     VALUES (?, ?, ?, ?, ?, 'loan_disbursement', ?, ?)"
+                )->execute([bin2hex(random_bytes(16)), $m['family_id'], $loan['borrower_user_id'], $userId, $loan['id'],
+                    (int)$loan['amount_cents'], mb_substr((string)$loan['purpose'], 0, 200)]);
+            }
+            $pdo->commit();
+        } catch (Throwable) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            fhc_json(500, ['ok' => false, 'message' => 'Could not update the loan request.']);
+        }
+        fhc_json(200, ['ok' => true, 'status' => $status]);
+    }
+
+    if ($method === 'POST' && $path === '/api/family/bank/goal') {
+        fhc_require_csrf($session);
+        $m = $getActiveMembership();
+        if ($m === null) fhc_json(400, ['ok' => false, 'message' => 'Create or join a family first.']);
+        $body = fhc_read_json_body();
+        $title = trim((string)($body['title'] ?? ''));
+        $targetCents = (int)($body['targetCents'] ?? 0);
+        if ($title === '' || mb_strlen($title) > 80) fhc_json(400, ['ok' => false, 'message' => 'Name your goal (up to 80 characters).']);
+        if ($targetCents <= 0 || $targetCents > 10000000) fhc_json(400, ['ok' => false, 'message' => 'Enter a goal amount above $0.']);
+        $pdo->prepare(
+            'INSERT INTO fhc_savings_goals (id, family_id, member_user_id, title, target_cents) VALUES (?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE title = VALUES(title), target_cents = VALUES(target_cents)'
+        )->execute([bin2hex(random_bytes(16)), $m['family_id'], $userId, $title, $targetCents]);
+        fhc_json(200, ['ok' => true]);
+    }
+
     // --- 4. Timeline ---
     if ($method === 'GET' && $path === '/api/family/timeline') {
         $m = $getActiveMembership();

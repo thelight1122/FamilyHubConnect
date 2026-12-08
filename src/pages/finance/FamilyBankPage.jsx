@@ -8,8 +8,7 @@ import useFamilyCore from '../../hooks/useFamilyCore';
 import useFinance, { formatCents } from '../../hooks/useFinance';
 import Toast from '../../components/Toast';
 
-// Family Bank: ledger, wallets and loan approvals (preview until the family server has a bank endpoint).
-// The PHP/MariaDB backend uses the allowance wallet in FinancePage instead.
+// Family Bank: ledger, wallets and loan approvals. Balances are the allowance ledger.
 export default function FamilyBankPage() {
   const navigate = useNavigate();
   const { family, membership, members } = useFamilyCore();
@@ -18,7 +17,7 @@ export default function FamilyBankPage() {
   // With live data the family membership decides the view. The toggle only
   // exists for reviewing the prototype without a signed-in family.
   const [prototypeParentView, setIsParentView] = useState(currentMember.role === 'parent');
-  const isParentView = finance.live ? membership?.role === 'adult' : prototypeParentView;
+  const isParentView = finance.live ? ['adult', 'owner'].includes(membership?.role) : prototypeParentView;
   const memberName = finance.live ? membership?.display_name ?? currentMember.name : currentMember.name;
   const [toast, showToast] = useToast();
 
