@@ -58,3 +58,6 @@ Record conventions, ownership, risks, and useful reference information for this 
 ## 2026-12-07 — Release fhc-staging-20261207-1632: no Supabase (Claude Code, Verus)
 - Built from `main` `44a5092` (PR #32), SHA-256 `9c92dcaa…d3414fd`. No SQL. `package-release.ps1` now fails if any built file mentions "supabase"; the live JS had 0 mentions. Main script 513 KB → 286 KB.
 - Health, Constitution, Timeline, Pet Hub and Locker Room saves now reach the API; Tracey confirmed them signed in. Before this release those pages showed success without saving.
+
+## 2026-12-08 — Team Chat verified (Claude Code, Verus)
+- `fhc-staging-20261207-1720.zip` live (no SQL). Team Chat reachable from More and from the Locker Room Chat button; Tracey confirmed it works signed in.

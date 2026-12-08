@@ -196,3 +196,7 @@ Verification:
 Uncertainty / open:
 - Team Chat had no menu entry; its only door was a button at the bottom of Locker Room, so Tracey could not find it. Fixed on branch `fix/team-chat-entry` (More tile + header Chat button); needs merge, rebuild and a signed-in check of sending a message.
 - Previews still needing endpoints: Family Bank and loans, Accountability, Creator Studio, media uploads, password reset by email.
+
+## 2026-12-08 — Team Chat entry points verified on staging (Claude Code, Verus)
+- Staging runs `fhc-staging-20261207-1720.zip` (main `5c17c8c`, PR #33): live `index-BWXQwqiI.js` matches the bundle; the Team Chat, Locker Room and selectors chunks load; 0 mentions of supabase; `/api/health` 200, `/api/family/core` 401 signed out.
+- Tracey confirmed signed in: More → Team Chat tile and the Locker Room Chat button both work, and messages save.
