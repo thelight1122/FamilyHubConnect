@@ -9,10 +9,13 @@ The step-by-step launch list lives in the Claude Doc
 
 1. Create a separate production MariaDB database and user in cPanel. Never
    reuse the staging database.
-2. Apply the SQL files in order, ending with `mariadb114_accountability.sql`,
+2. Apply the SQL files in order, ending with `mariadb114_creator_studio.sql`,
    before uploading the API.
 3. Write the production `config.php` (database, site address, session length)
    and keep it out of reach of the web.
+   Include `storage.private_media_root`: a folder outside `public_html` that the
+   web server can write (chmod 0750), for family photos and voice memos. Use a
+   different folder from staging.
 4. Build the bundle with `package-release.ps1`; it refuses to package a build
    that mentions an outside backend.
 5. Keep a copy of the coming-soon page so launch can be undone.
