@@ -46,6 +46,16 @@ return [
         'pass' => '[SET_OUTSIDE_REPO]',
         'from' => '[STAGING_MAILBOX]',
     ],
+    // Meal ideas (and later the AI Tutor) come from a small open model served by
+    // Ollama on a machine you control (e.g. gemma3:1b). Leave url empty until it
+    // exists; the app then says the AI is not connected. Keep Ollama off the
+    // open internet: only this server should reach it.
+    'ai' => [
+        'url' => '', // e.g. 'https://ai.example.internal' (Ollama, /api/chat)
+        'model' => 'gemma3:1b',
+        'token' => '', // optional: sent as "Authorization: Bearer <token>" to a proxy in front of Ollama
+        'timeout_sec' => 60,
+    ],
     'staging_access' => [
         // Server-controlled synthetic test cohort only; no unrestricted public paywall bypass
         'allowlist_emails' => [],
