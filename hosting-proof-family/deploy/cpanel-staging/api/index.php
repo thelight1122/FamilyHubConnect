@@ -1311,6 +1311,8 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
         fhc_require_csrf($session);
         $m = $getActiveMembership();
         if ($m === null) fhc_json(200, ['ok' => true]);
+        // Parents decide whether a child's location is shared, not the child.
+        if (!$isAdultRole((string)$m['role'])) fhc_json(403, ['ok' => false, 'message' => 'Only an adult can stop sharing a child\'s location.']);
         $pdo->prepare('DELETE FROM fhc_family_locations WHERE family_id = ? AND user_id = ?')
             ->execute([$m['family_id'], $userId]);
         fhc_json(200, ['ok' => true]);
@@ -2047,6 +2049,187 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
     }
 
     // --- 8. Sports ---
+    // --- Family Calendar. Times are the family's local wall-clock time.
+    // GET returns every occurrence between from and to (at most 62 days),
+    // repeats expanded, with the family's sports events folded in.
+    $calendarInput = static function (array $body, PDO $pdo, string $familyId): array {
+        $title = mb_substr(trim((string)($body['title'] ?? '')), 0, 160);
+        if ($title === '') fhc_json(400, ['ok' => false, 'message' => 'Give the event a title.']);
+        $allDay = (bool)($body['allDay'] ?? false);
+        $parse = static function ($v) {
+            if (!is_string($v) || !preg_match('/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/', $v)) return null;
+            $d = DateTimeImmutable::createFromFormat(strlen($v) === 10 ? '!Y-m-d' : 'Y-m-d\TH:i', $v);
+            return $d ?: null;
+        };
+        $start = $parse($body['startsAt'] ?? null);
+        if (!$start) fhc_json(400, ['ok' => false, 'message' => 'Choose when the event starts.']);
+        $end = isset($body['endsAt']) && $body['endsAt'] !== '' && $body['endsAt'] !== null ? $parse($body['endsAt']) : null;
+        if (isset($body['endsAt']) && $body['endsAt'] !== '' && $body['endsAt'] !== null && !$end) fhc_json(400, ['ok' => false, 'message' => 'The end time is not valid.']);
+        if ($end && $end < $start) fhc_json(400, ['ok' => false, 'message' => 'The event cannot end before it starts.']);
+        $repeat = (string)($body['repeat'] ?? 'none');
+        if (!in_array($repeat, ['none', 'weekly', 'monthly'], true)) fhc_json(400, ['ok' => false, 'message' => 'Repeat must be none, weekly or monthly.']);
+        $until = null;
+        if ($repeat !== 'none' && !empty($body['repeatUntil'])) {
+            $u = $parse((string)$body['repeatUntil']);
+            if (!$u || strlen((string)$body['repeatUntil']) !== 10) fhc_json(400, ['ok' => false, 'message' => 'The repeat end date is not valid.']);
+            if ($u < $start->setTime(0, 0)) fhc_json(400, ['ok' => false, 'message' => 'Repeats cannot end before the event starts.']);
+            $until = $u->format('Y-m-d');
+        }
+        $memberIds = array_values(array_unique(array_map('strval', is_array($body['memberIds'] ?? null) ? $body['memberIds'] : [])));
+        if ($memberIds) {
+            $in = implode(',', array_fill(0, count($memberIds), '?'));
+            $chk = $pdo->prepare("SELECT COUNT(*) FROM fhc_family_members WHERE family_id = ? AND status = 'active' AND user_id IN ($in)");
+            $chk->execute(array_merge([$familyId], $memberIds));
+            if ((int)$chk->fetchColumn() !== count($memberIds)) fhc_json(400, ['ok' => false, 'message' => 'Choose people from this family.']);
+        }
+        return [
+            'title' => $title,
+            'notes' => mb_substr(trim((string)($body['notes'] ?? '')), 0, 2000),
+            'location' => mb_substr(trim((string)($body['location'] ?? '')), 0, 160),
+            'starts_at' => $allDay ? $start->format('Y-m-d 00:00:00') : $start->format('Y-m-d H:i:00'),
+            'ends_at' => $end ? ($allDay ? $end->format('Y-m-d 00:00:00') : $end->format('Y-m-d H:i:00')) : null,
+            'all_day' => $allDay ? 1 : 0,
+            'repeat_rule' => $repeat,
+            'repeat_until' => $until,
+            'member_ids' => $memberIds,
+        ];
+    };
+    $saveCalendarMembers = static function (PDO $pdo, string $eventId, array $memberIds): void {
+        $pdo->prepare('DELETE FROM fhc_calendar_event_members WHERE event_id = ?')->execute([$eventId]);
+        $ins = $pdo->prepare('INSERT INTO fhc_calendar_event_members (event_id, user_id) VALUES (?, ?)');
+        foreach ($memberIds as $uid) $ins->execute([$eventId, $uid]);
+    };
+
+    if ($method === 'GET' && $path === '/api/family/calendar') {
+        $m = $getActiveMembership();
+        if ($m === null) fhc_json(200, ['ok' => true, 'events' => []]);
+        $isAdult = $isAdultRole((string)$m['role']);
+        $from = DateTimeImmutable::createFromFormat('!Y-m-d', (string)($_GET['from'] ?? ''));
+        $to = DateTimeImmutable::createFromFormat('!Y-m-d', (string)($_GET['to'] ?? ''));
+        if (!$from || !$to || $to < $from || $from->diff($to)->days > 62) {
+            fhc_json(400, ['ok' => false, 'message' => 'Ask for a date range of up to 62 days.']);
+        }
+        $toEnd = $to->setTime(23, 59, 59);
+        $stmt = $pdo->prepare(
+            "SELECT e.*, (SELECT GROUP_CONCAT(em.user_id) FROM fhc_calendar_event_members em WHERE em.event_id = e.id) AS member_csv
+             FROM fhc_calendar_events e
+             WHERE e.family_id = ? AND e.starts_at <= ?
+               AND ((e.repeat_rule = 'none' AND COALESCE(e.ends_at, e.starts_at) >= ?)
+                    OR (e.repeat_rule <> 'none' AND (e.repeat_until IS NULL OR e.repeat_until >= ?)))"
+        );
+        $stmt->execute([$m['family_id'], $toEnd->format('Y-m-d H:i:s'), $from->format('Y-m-d 00:00:00'), $from->format('Y-m-d')]);
+        $events = [];
+        foreach ($stmt->fetchAll() as $e) {
+            $memberIds = $e['member_csv'] ? explode(',', (string)$e['member_csv']) : [];
+            // Children see events for everyone and events that include them.
+            if (!$isAdult && $memberIds && !in_array($userId, $memberIds, true)) continue;
+            $start = new DateTimeImmutable((string)$e['starts_at']);
+            $length = $e['ends_at'] ? (new DateTimeImmutable((string)$e['ends_at']))->getTimestamp() - $start->getTimestamp() : null;
+            $until = $e['repeat_until'] ? (new DateTimeImmutable((string)$e['repeat_until']))->setTime(23, 59, 59) : null;
+            $limit = $until && $until < $toEnd ? $until : $toEnd;
+            $occurrences = [];
+            if ($e['repeat_rule'] === 'none') {
+                $occurrences[] = $start;
+            } elseif ($e['repeat_rule'] === 'weekly') {
+                $o = $start;
+                if ($o < $from) {
+                    $weeks = intdiv((int)$start->diff($from)->days, 7);
+                    $o = $start->modify("+$weeks weeks");
+                }
+                for (; $o <= $limit; $o = $o->modify('+1 week')) $occurrences[] = $o;
+            } else {
+                $day = (int)$start->format('j');
+                $cursor = $start->modify('first day of this month');
+                if ($cursor < $from->modify('first day of this month')) $cursor = $from->modify('first day of this month')->setTime((int)$start->format('G'), (int)$start->format('i'));
+                for ($i = 0; $i < 4 && $cursor <= $limit; $i++, $cursor = $cursor->modify('first day of next month')) {
+                    // A month without that day (the 31st in April) is skipped.
+                    if ($day > (int)$cursor->format('t')) continue;
+                    $o = $cursor->setDate((int)$cursor->format('Y'), (int)$cursor->format('n'), $day);
+                    if ($o >= $start && $o <= $limit) $occurrences[] = $o;
+                }
+            }
+            foreach ($occurrences as $o) {
+                $oEnd = $length !== null ? $o->modify("+$length seconds") : null;
+                if (($oEnd ?? $o) < $from || $o > $toEnd) continue;
+                $events[] = [
+                    'id' => $e['id'],
+                    'source' => 'family',
+                    'title' => $e['title'],
+                    'notes' => $e['notes'] ?? '',
+                    'location' => $e['location'],
+                    'starts_at' => $o->format('Y-m-d\TH:i'),
+                    'ends_at' => $oEnd ? $oEnd->format('Y-m-d\TH:i') : null,
+                    'all_day' => (bool)$e['all_day'],
+                    'repeat' => $e['repeat_rule'],
+                    'repeat_until' => $e['repeat_until'],
+                    // Editing a repeating event edits the whole series from its first date.
+                    'series_starts_at' => $start->format('Y-m-d\TH:i'),
+                    'series_ends_at' => $e['ends_at'] ? (new DateTimeImmutable((string)$e['ends_at']))->format('Y-m-d\TH:i') : null,
+                    'member_ids' => $memberIds,
+                    'can_edit' => $isAdult || $e['created_by_user_id'] === $userId,
+                ];
+            }
+        }
+        // Sports events (starts_at is the same local "YYYY-MM-DDTHH:MM" text).
+        $sp = $pdo->prepare('SELECT s.id, s.title, s.kind, s.starts_at, s.location, t.name AS team_name
+                             FROM fhc_sports_events s INNER JOIN fhc_sports_teams t ON t.id = s.team_id
+                             WHERE s.family_id = ?');
+        $sp->execute([$m['family_id']]);
+        foreach ($sp->fetchAll() as $s) {
+            $raw = substr(str_replace(' ', 'T', (string)$s['starts_at']), 0, 16);
+            $o = DateTimeImmutable::createFromFormat('Y-m-d\TH:i', $raw);
+            if (!$o || $o < $from || $o > $toEnd) continue;
+            $events[] = [
+                'id' => $s['id'], 'source' => 'sports', 'title' => $s['team_name'] . ': ' . $s['title'],
+                'notes' => '', 'location' => $s['location'], 'starts_at' => $o->format('Y-m-d\TH:i'), 'ends_at' => null,
+                'all_day' => false, 'repeat' => 'none', 'repeat_until' => null, 'member_ids' => [], 'can_edit' => false,
+            ];
+        }
+        usort($events, static fn($a, $b) => [$a['starts_at'], $a['title']] <=> [$b['starts_at'], $b['title']]);
+        fhc_json(200, ['ok' => true, 'events' => $events]);
+    }
+
+    if ($method === 'POST' && $path === '/api/family/calendar') {
+        fhc_require_csrf($session);
+        $m = $getActiveMembership();
+        if ($m === null) fhc_json(400, ['ok' => false, 'message' => 'Create or join a family first.']);
+        $in = $calendarInput(fhc_read_json_body(), $pdo, (string)$m['family_id']);
+        $id = bin2hex(random_bytes(16));
+        $pdo->beginTransaction();
+        $pdo->prepare(
+            'INSERT INTO fhc_calendar_events (id, family_id, created_by_user_id, title, notes, location, starts_at, ends_at, all_day, repeat_rule, repeat_until)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        )->execute([$id, $m['family_id'], $userId, $in['title'], $in['notes'], $in['location'], $in['starts_at'], $in['ends_at'], $in['all_day'], $in['repeat_rule'], $in['repeat_until']]);
+        $saveCalendarMembers($pdo, $id, $in['member_ids']);
+        $pdo->commit();
+        fhc_json(200, ['ok' => true, 'id' => $id]);
+    }
+
+    if (($method === 'POST' || $method === 'DELETE') && preg_match('#^/api/family/calendar/([a-f0-9]+)$#i', $path, $matches)) {
+        fhc_require_csrf($session);
+        $m = $getActiveMembership();
+        if ($m === null) fhc_json(404, ['ok' => false, 'message' => 'Event not found.']);
+        $find = $pdo->prepare('SELECT created_by_user_id FROM fhc_calendar_events WHERE id = ? AND family_id = ?');
+        $find->execute([$matches[1], $m['family_id']]);
+        $owner = $find->fetchColumn();
+        if ($owner === false) fhc_json(404, ['ok' => false, 'message' => 'Event not found.']);
+        // The person who added an event, or any adult, can change or remove it.
+        if ($owner !== $userId && !$isAdultRole((string)$m['role'])) fhc_json(403, ['ok' => false, 'message' => 'Only an adult or the person who added this event can change it.']);
+        if ($method === 'DELETE') {
+            $pdo->prepare('DELETE FROM fhc_calendar_event_members WHERE event_id = ?')->execute([$matches[1]]);
+            $pdo->prepare('DELETE FROM fhc_calendar_events WHERE id = ?')->execute([$matches[1]]);
+            fhc_json(200, ['ok' => true]);
+        }
+        $in = $calendarInput(fhc_read_json_body(), $pdo, (string)$m['family_id']);
+        $pdo->beginTransaction();
+        $pdo->prepare(
+            'UPDATE fhc_calendar_events SET title = ?, notes = ?, location = ?, starts_at = ?, ends_at = ?, all_day = ?, repeat_rule = ?, repeat_until = ? WHERE id = ?'
+        )->execute([$in['title'], $in['notes'], $in['location'], $in['starts_at'], $in['ends_at'], $in['all_day'], $in['repeat_rule'], $in['repeat_until'], $matches[1]]);
+        $saveCalendarMembers($pdo, $matches[1], $in['member_ids']);
+        $pdo->commit();
+        fhc_json(200, ['ok' => true]);
+    }
+
     if ($method === 'GET' && $path === '/api/family/sports') {
         $m = $getActiveMembership();
         if ($m === null) fhc_json(200, ['ok' => true, 'teams' => [], 'events' => [], 'checklist' => [], 'contacts' => [], 'messages' => []]);
