@@ -171,6 +171,53 @@ function ParentBankView({ navigate, finance, members, showToast }) {
 }
 
 // ----------------------------------------------------------------------------
+// SAVINGS GOAL
+// ----------------------------------------------------------------------------
+// Set or change my savings goal. Progress is my wallet balance against it.
+function SavingsGoalForm({ goal, finance, showToast }) {
+  const [open, setOpen] = useState(false);
+  const [title, setTitle] = useState('');
+  const [target, setTarget] = useState('');
+  const [busy, setBusy] = useState(false);
+  const start = () => {
+    setTitle(goal?.title ?? '');
+    setTarget(goal ? String(goal.target_cents / 100) : '');
+    setOpen(true);
+  };
+  const save = async (event) => {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    const outcome = await finance.setGoal(title, target);
+    setBusy(false);
+    if (outcome.ok) setOpen(false);
+    showToast(outcome.ok ? 'Savings goal saved' : outcome.message);
+  };
+  const field = 'w-full rounded-xl border border-white/30 bg-white/15 px-3 py-2 text-sm font-semibold text-white placeholder:text-white/60 focus:outline-none focus:ring-2 focus:ring-white/60';
+  if (!open) {
+    return (
+      <button type="button" onClick={start} className="mt-5 w-full py-3 bg-white/10 hover:bg-white/20 border border-white/20 rounded-xl text-[13px] font-bold tracking-wide uppercase transition-all active:scale-[0.98]">
+        {goal ? 'Change Goal' : 'Set a Goal'}
+      </button>
+    );
+  }
+  return (
+    <form onSubmit={save} className="mt-5 space-y-3">
+      <label className="block space-y-1 text-xs font-bold uppercase tracking-wider text-blue-100">What are you saving for?
+        <input className={field} value={title} maxLength={80} required disabled={busy} placeholder="A new bike" onChange={(e) => setTitle(e.target.value)} />
+      </label>
+      <label className="block space-y-1 text-xs font-bold uppercase tracking-wider text-blue-100">Goal amount ($)
+        <input className={field} type="number" inputMode="decimal" min="0.01" step="0.01" required disabled={busy} value={target} onChange={(e) => setTarget(e.target.value)} />
+      </label>
+      <div className="flex gap-2">
+        <button type="submit" disabled={busy} className="flex-1 rounded-xl bg-white py-3 text-[13px] font-bold uppercase tracking-wide text-primary disabled:opacity-50">{busy ? 'Saving…' : 'Save Goal'}</button>
+        <button type="button" disabled={busy} onClick={() => setOpen(false)} className="rounded-xl border border-white/30 px-4 py-3 text-[13px] font-bold uppercase tracking-wide">Cancel</button>
+      </div>
+    </form>
+  );
+}
+
+// ----------------------------------------------------------------------------
 // LOAN REPAYMENT
 // ----------------------------------------------------------------------------
 // A loan card with what is still owed and a small form to repay it from the
@@ -314,9 +361,7 @@ function ChildWalletView({ navigate, finance, showToast }) {
               </div>
             </div>
           </div>
-          <button className="mt-5 w-full py-3 bg-white/10 hover:bg-white/20 border border-white/20 rounded-xl text-[13px] font-bold tracking-wide uppercase transition-all active:scale-[0.98]">
-            View Details
-          </button>
+          {finance.live && <SavingsGoalForm goal={goal} finance={finance} showToast={showToast} />}
         </div>
         {/* Decorative elements */}
         <div className="absolute -bottom-16 -right-16 w-48 h-48 bg-white/5 rounded-full group-hover:scale-110 transition-transform duration-700"></div>
