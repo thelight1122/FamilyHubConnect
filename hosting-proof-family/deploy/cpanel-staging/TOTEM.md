@@ -114,3 +114,7 @@ Record conventions, ownership, risks, and useful reference information for this 
 
 ## 2026-12-09 — Health HQ import/export and health privacy live (Claude Code, Verus)
 - No SQL. Live: `fhc-staging-20261209-0802.zip` (main `7fbae29`, PRs #63 and #64). Health HQ exports PDF and CSV and imports CSV (adults); health entries are visible only to the person and their family's adults. Tracey confirmed it works.
+
+## 2026-12-09 — Digital Desk live (Claude Code, Verus)
+- Needs `sql/mariadb114_digital_desk.sql` (`fhc_desk_assignments`, `fhc_tutor_profiles`, `fhc_tutor_messages`).
+- Live: `fhc-staging-20261209-0819.zip` (main `3d6b215`). AI Tutor uses the existing `ai` config. Tracey confirmed it works.
