@@ -38,6 +38,7 @@ export const maxWalletBalance = Math.max(...walletMembers.map((member) => member
 
 export const moreFeatures = [
   { label: 'Avatar Studio', route: paths.moreAvatar, icon: 'face', icon3d: 'family', bg: 'bg-rose-50', color: 'text-rose-500' },
+  { label: 'Meal Planner', route: paths.moreMeals, icon: 'restaurant', icon3d: 'meals', bg: 'bg-orange-50', color: 'text-orange-600' },
   { label: 'Family Map', route: paths.moreMap, icon: 'location_on', icon3d: 'map', bg: 'bg-emerald-50', color: 'text-emerald-600' },
   { label: 'Family Bank', route: paths.financeBank, icon: 'account_balance', icon3d: 'wallet', bg: 'bg-violet-50', color: 'text-violet-600' },
   { label: 'Allowance Wallet', route: paths.finance, icon: 'account_balance_wallet', icon3d: 'wallet', bg: 'bg-violet-50', color: 'text-violet-600' },

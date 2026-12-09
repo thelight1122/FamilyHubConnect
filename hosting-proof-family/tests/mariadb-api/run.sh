@@ -19,6 +19,7 @@ export SQL_DIR="$ROOT/sql"
 export CONTAINER=fhc-mariadb-api-test
 DB_PORT=${FHC_TEST_DB_PORT:-33061}
 API_PORT=${FHC_TEST_API_PORT:-8099}
+AI_PORT=${FHC_TEST_AI_PORT:-8098}
 export BASE="http://127.0.0.1:$API_PORT"
 WORK=$(mktemp -d)
 mkdir -p "$WORK/media"
@@ -26,13 +27,15 @@ MEDIA_FOR_PHP="$(cd "$WORK/media" && (pwd -W 2>/dev/null || pwd))"
 export MEDIA_DIR="$WORK/media"
 export MAIL_LOG="$WORK/mail.log"
 PHP_PID=""
+AI_PID=""
 
 # Schema files in production order. child_age_check.sh applies child_age_check itself.
 BASE_SQL=(auth_and_core chores_rewards_invites family_modules locations allowance_ledger managed_child_profiles child_usernames location_sharing_control)
-ALL_SQL=("${BASE_SQL[@]}" child_age_check family_bank accountability creator_studio media_attachments password_reset loan_repayments family_announcements family_calendar)
+ALL_SQL=("${BASE_SQL[@]}" child_age_check family_bank accountability creator_studio media_attachments password_reset loan_repayments family_announcements family_calendar meals_shopping)
 
 cleanup() {
   [[ -n "$PHP_PID" ]] && kill "$PHP_PID" 2>/dev/null
+  [[ -n "$AI_PID" ]] && kill "$AI_PID" 2>/dev/null
   docker rm -f "$CONTAINER" >/dev/null 2>&1
   rm -rf "$WORK"
 }
@@ -66,6 +69,7 @@ return [
   'session' => ['cookie_name' => 'fhc_test_session', 'lifetime_sec' => 3600],
   'storage' => ['private_media_root' => '$MEDIA_FOR_PHP', 'max_upload_bytes' => 200000],
   'app_origin' => 'https://staging.test',
+  'ai' => ['url' => 'http://127.0.0.1:$AI_PORT', 'model' => 'gemma3:1b', 'token' => 'test-token', 'timeout_sec' => 10],
   'mail' => ['transport' => 'log', 'log_path' => '$MEDIA_FOR_PHP/../mail.log', 'from' => 'noreply@staging.test'],
 ];
 EOF
@@ -79,6 +83,10 @@ EXT_DIR="$(dirname "$(php -r 'echo PHP_BINARY;')")/ext"
 for ext in pdo_mysql mbstring fileinfo; do
   php -m | grep -qix "$ext" || PHP_ARGS+=(-d "extension_dir=$EXT_DIR" -d "extension=$ext")
 done
+# A fake Ollama for the meal-ideas tests; touching $FAKE_AI_DOWN makes it fail.
+export FAKE_AI_DOWN="$WORK/ai_down"
+FAKE_AI_DOWN="$(cd "$WORK" && (pwd -W 2>/dev/null || pwd))/ai_down" php -S "127.0.0.1:$AI_PORT" "$HERE/fake_ollama.php" >"$WORK/ai.log" 2>&1 &
+AI_PID=$!
 php "${PHP_ARGS[@]}" -S "127.0.0.1:$API_PORT" "$WORK/router.php" >"$WORK/server.log" 2>&1 &
 PHP_PID=$!
 sleep 2
@@ -115,6 +123,8 @@ echo; echo "=== location_sharing.sh (full schema)"
 load_schema "${ALL_SQL[@]}" && bash "$HERE/location_sharing.sh" || STATUS_ALL=1
 echo; echo "=== family_calendar.sh (full schema)"
 load_schema "${ALL_SQL[@]}" && bash "$HERE/family_calendar.sh" || STATUS_ALL=1
+echo; echo "=== meals_shopping.sh (full schema)"
+load_schema "${ALL_SQL[@]}" && bash "$HERE/meals_shopping.sh" || STATUS_ALL=1
 
 echo
 [[ $STATUS_ALL -eq 0 ]] && echo "All MariaDB API suites passed." || echo "Some MariaDB API suites failed."

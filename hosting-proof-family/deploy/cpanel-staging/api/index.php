@@ -277,6 +277,43 @@ const FHC_EFFECTIVE_ROLE_SQL =
                WHERE er.user_id = u.id AND er.status = 'active'
                ORDER BY er.joined_at ASC LIMIT 1), u.family_role)";
 
+// --- Local AI (Ollama /api/chat on a machine the family controls).
+function fhc_ai_configured(?array $cfg): bool
+{
+    $url = (string)($cfg['ai']['url'] ?? '');
+    return $url !== '' && !str_contains($url, '[') && preg_match('#^https?://#i', $url) === 1;
+}
+
+// Returns the model's reply, or null when it cannot be reached or says nothing.
+function fhc_ai_chat(?array $cfg, string $system, string $prompt): ?string
+{
+    if (!fhc_ai_configured($cfg)) return null;
+    $url = rtrim((string)$cfg['ai']['url'], '/') . '/api/chat';
+    $payload = json_encode([
+        'model' => (string)($cfg['ai']['model'] ?? 'gemma3:1b'),
+        'stream' => false,
+        'messages' => [['role' => 'system', 'content' => $system], ['role' => 'user', 'content' => $prompt]],
+        'options' => ['temperature' => 0.7],
+    ]);
+    $headers = ['Content-Type: application/json'];
+    $token = (string)($cfg['ai']['token'] ?? '');
+    if ($token !== '') $headers[] = 'Authorization: Bearer ' . $token;
+    $ctx = stream_context_create(['http' => [
+        'method' => 'POST',
+        'header' => implode("\r\n", $headers),
+        'content' => $payload,
+        'timeout' => (int)($cfg['ai']['timeout_sec'] ?? 60),
+        'ignore_errors' => true,
+    ]]);
+    $raw = @file_get_contents($url, false, $ctx);
+    if ($raw === false) return null;
+    $data = json_decode($raw, true);
+    $text = is_array($data) ? trim((string)($data['message']['content'] ?? '')) : '';
+    // Some models think aloud between <think> tags; families only need the answer.
+    $text = trim((string)preg_replace('#<think>.*?</think>#s', '', $text));
+    return $text === '' ? null : mb_substr($text, 0, 6000);
+}
+
 // A child login that joined before the 13+ rule and no adult has age-checked yet.
 const FHC_AWAITING_AGE_CHECK_SQL =
     "EXISTS (SELECT 1 FROM fhc_family_members ac
@@ -363,6 +400,8 @@ if ($method === 'GET' && $path === '/api/health') {
             'transport' => fhc_mail_transport($cfg),
             'app_origin_set' => (string)($cfg['app_origin'] ?? '') !== '' && !str_contains((string)$cfg['app_origin'], '['),
         ],
+        // Meal ideas / tutor model: whether an AI address is set (not the address itself).
+        'ai' => ['configured' => fhc_ai_configured($cfg)],
     ]);
 }
 
@@ -2075,6 +2114,142 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
     }
 
     // --- 8. Sports ---
+    // --- Meal Planner and Shopping List.
+    // Adults plan meals; everyone sees the plan. An adult's shopping item goes
+    // straight on the list; a child's is a request until an adult approves it.
+    if ($method === 'GET' && $path === '/api/family/meals') {
+        $m = $getActiveMembership();
+        if ($m === null) fhc_json(200, ['ok' => true, 'meals' => [], 'shopping' => [], 'ai_connected' => fhc_ai_configured($cfg)]);
+        $from = DateTimeImmutable::createFromFormat('!Y-m-d', (string)($_GET['from'] ?? '')) ?: new DateTimeImmutable('today');
+        $meals = $pdo->prepare(
+            'SELECT id, plan_date, slot, title, ingredients, notes, created_by_user_id FROM fhc_meal_plan
+             WHERE family_id = ? AND plan_date BETWEEN ? AND ?
+             ORDER BY plan_date, FIELD(slot, \'breakfast\', \'lunch\', \'dinner\', \'snack\'), created_at'
+        );
+        $meals->execute([$m['family_id'], $from->format('Y-m-d'), $from->modify('+13 days')->format('Y-m-d')]);
+        $items = $pdo->prepare(
+            "SELECT s.id, s.name, s.quantity, s.status, s.added_by_user_id, s.created_at, s.bought_at, fm.display_name AS added_by_name
+             FROM fhc_shopping_items s
+             LEFT JOIN fhc_family_members fm ON fm.family_id = s.family_id AND fm.user_id = s.added_by_user_id
+             WHERE s.family_id = ? AND (s.status <> 'bought' OR s.bought_at >= UTC_TIMESTAMP() - INTERVAL 7 DAY)
+             ORDER BY FIELD(s.status, 'requested', 'needed', 'bought'), s.name, s.created_at"
+        );
+        $items->execute([$m['family_id']]);
+        fhc_json(200, [
+            'ok' => true,
+            'meals' => array_map(fn($r) => ['ingredients' => (string)($r['ingredients'] ?? ''), 'notes' => (string)($r['notes'] ?? '')] + $r, $meals->fetchAll()),
+            'shopping' => $items->fetchAll(),
+            'ai_connected' => fhc_ai_configured($cfg),
+        ]);
+    }
+
+    if ($method === 'POST' && $path === '/api/family/meals') {
+        fhc_require_csrf($session);
+        $m = $getActiveMembership();
+        if ($m === null || !$isAdultRole((string)$m['role'])) fhc_json(403, ['ok' => false, 'message' => 'Only adults can plan meals.']);
+        $b = fhc_read_json_body();
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d', (string)($b['date'] ?? ''));
+        $slot = (string)($b['slot'] ?? 'dinner');
+        $title = mb_substr(trim((string)($b['title'] ?? '')), 0, 160);
+        if (!$date) fhc_json(400, ['ok' => false, 'message' => 'Choose a day.']);
+        if (!in_array($slot, ['breakfast', 'lunch', 'dinner', 'snack'], true)) fhc_json(400, ['ok' => false, 'message' => 'Choose breakfast, lunch, dinner or snack.']);
+        if ($title === '') fhc_json(400, ['ok' => false, 'message' => 'Name the meal.']);
+        $id = bin2hex(random_bytes(16));
+        $pdo->prepare('INSERT INTO fhc_meal_plan (id, family_id, plan_date, slot, title, ingredients, notes, created_by_user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$id, $m['family_id'], $date->format('Y-m-d'), $slot, $title,
+                mb_substr(trim((string)($b['ingredients'] ?? '')), 0, 4000), mb_substr(trim((string)($b['notes'] ?? '')), 0, 2000), $userId]);
+        fhc_json(200, ['ok' => true, 'id' => $id]);
+    }
+
+    if ($method === 'DELETE' && preg_match('#^/api/family/meals/([a-f0-9]+)$#i', $path, $matches)) {
+        fhc_require_csrf($session);
+        $m = $getActiveMembership();
+        if ($m === null || !$isAdultRole((string)$m['role'])) fhc_json(403, ['ok' => false, 'message' => 'Only adults can change the meal plan.']);
+        $del = $pdo->prepare('DELETE FROM fhc_meal_plan WHERE id = ? AND family_id = ?');
+        $del->execute([$matches[1], $m['family_id']]);
+        if ($del->rowCount() === 0) fhc_json(404, ['ok' => false, 'message' => 'Meal not found.']);
+        fhc_json(200, ['ok' => true]);
+    }
+
+    if ($method === 'POST' && $path === '/api/family/shopping') {
+        fhc_require_csrf($session);
+        $m = $getActiveMembership();
+        if ($m === null) fhc_json(400, ['ok' => false, 'message' => 'Create or join a family first.']);
+        $b = fhc_read_json_body();
+        // One item, or several at once (a meal's ingredients, one per line).
+        $names = isset($b['names']) && is_array($b['names']) ? $b['names'] : [(string)($b['name'] ?? '')];
+        $names = array_values(array_filter(array_map(fn($n) => mb_substr(trim((string)$n), 0, 160), $names), fn($n) => $n !== ''));
+        if (!$names) fhc_json(400, ['ok' => false, 'message' => 'Say what is needed.']);
+        if (count($names) > 50) fhc_json(400, ['ok' => false, 'message' => 'Add at most 50 items at a time.']);
+        $quantity = count($names) === 1 ? mb_substr(trim((string)($b['quantity'] ?? '')), 0, 60) : '';
+        $status = $isAdultRole((string)$m['role']) ? 'needed' : 'requested';
+        $ins = $pdo->prepare('INSERT INTO fhc_shopping_items (id, family_id, name, quantity, status, added_by_user_id) VALUES (?, ?, ?, ?, ?, ?)');
+        foreach ($names as $n) $ins->execute([bin2hex(random_bytes(16)), $m['family_id'], $n, $quantity, $status, $userId]);
+        fhc_json(200, ['ok' => true, 'status' => $status, 'added' => count($names)]);
+    }
+
+    if (($method === 'POST' || $method === 'DELETE') && preg_match('#^/api/family/shopping/([a-f0-9]+)(?:/(approve|bought|unbought))?$#i', $path, $matches)) {
+        fhc_require_csrf($session);
+        $m = $getActiveMembership();
+        if ($m === null) fhc_json(404, ['ok' => false, 'message' => 'Item not found.']);
+        $isAdult = $isAdultRole((string)$m['role']);
+        $find = $pdo->prepare('SELECT status, added_by_user_id FROM fhc_shopping_items WHERE id = ? AND family_id = ?');
+        $find->execute([$matches[1], $m['family_id']]);
+        $item = $find->fetch();
+        if (!$item) fhc_json(404, ['ok' => false, 'message' => 'Item not found.']);
+        $action = $method === 'DELETE' ? 'delete' : ($matches[2] ?? '');
+        if ($action === 'delete') {
+            // Adults remove anything; a child removes only their own request.
+            if (!$isAdult && !($item['added_by_user_id'] === $userId && $item['status'] === 'requested')) {
+                fhc_json(403, ['ok' => false, 'message' => 'Ask an adult to remove this.']);
+            }
+            $pdo->prepare('DELETE FROM fhc_shopping_items WHERE id = ?')->execute([$matches[1]]);
+            fhc_json(200, ['ok' => true]);
+        }
+        if ($action === 'approve') {
+            if (!$isAdult) fhc_json(403, ['ok' => false, 'message' => 'Only adults approve requests.']);
+            if ($item['status'] !== 'requested') fhc_json(409, ['ok' => false, 'message' => 'This item is not waiting for approval.']);
+            $pdo->prepare("UPDATE fhc_shopping_items SET status = 'needed' WHERE id = ?")->execute([$matches[1]]);
+            fhc_json(200, ['ok' => true]);
+        }
+        if ($action === 'bought' || $action === 'unbought') {
+            if ($item['status'] === 'requested') fhc_json(409, ['ok' => false, 'message' => 'An adult needs to approve this first.']);
+            if ($action === 'bought') {
+                $pdo->prepare("UPDATE fhc_shopping_items SET status = 'bought', bought_at = UTC_TIMESTAMP(), bought_by_user_id = ? WHERE id = ?")
+                    ->execute([$userId, $matches[1]]);
+            } else {
+                $pdo->prepare("UPDATE fhc_shopping_items SET status = 'needed', bought_at = NULL, bought_by_user_id = NULL WHERE id = ?")
+                    ->execute([$matches[1]]);
+            }
+            fhc_json(200, ['ok' => true]);
+        }
+        fhc_json(404, ['ok' => false, 'message' => 'Not found.']);
+    }
+
+    // AI meal ideas: a week of dinners, or one meal from what is on hand.
+    if ($method === 'POST' && $path === '/api/family/meals/ideas') {
+        fhc_require_csrf($session);
+        $m = $getActiveMembership();
+        if ($m === null) fhc_json(400, ['ok' => false, 'message' => 'Create or join a family first.']);
+        if (!fhc_ai_configured($cfg)) fhc_json(503, ['ok' => false, 'error' => 'ai_not_configured', 'message' => 'The meal ideas AI is not connected yet.']);
+        $b = fhc_read_json_body();
+        $mode = (string)($b['mode'] ?? '');
+        $onHand = mb_substr(trim((string)($b['ingredients'] ?? '')), 0, 1000);
+        $wishes = mb_substr(trim((string)($b['notes'] ?? '')), 0, 500);
+        if ($mode === 'pantry' && $onHand === '') fhc_json(400, ['ok' => false, 'message' => 'List what you have on hand.']);
+        if ($mode !== 'pantry' && $mode !== 'week') fhc_json(400, ['ok' => false, 'message' => 'Ask for a week plan or a meal from what you have.']);
+        $system = 'You help a family plan simple home meals. Be practical, family-friendly and brief. '
+            . 'Never give medical or allergy advice beyond reminding them to check labels. Use plain text, no markdown tables.';
+        $prompt = $mode === 'week'
+            ? "Suggest 7 dinners for the coming week, one per line as \"Day: Meal - one short sentence\". Vary proteins and keep weeknights quick."
+              . ($wishes !== '' ? "\nFamily wishes: $wishes" : '')
+            : "We have: $onHand\nSuggest one meal we can make mostly from these. Give the meal name, the ingredients we would use, anything small we might be missing, and short numbered steps."
+              . ($wishes !== '' ? "\nFamily wishes: $wishes" : '');
+        $reply = fhc_ai_chat($cfg, $system, $prompt);
+        if ($reply === null) fhc_json(502, ['ok' => false, 'message' => 'The meal ideas AI did not answer. Try again in a moment.']);
+        fhc_json(200, ['ok' => true, 'text' => $reply]);
+    }
+
     // --- Family Calendar. Times are the family's local wall-clock time.
     // GET returns every occurrence between from and to (at most 62 days),
     // repeats expanded, with the family's sports events folded in.
