@@ -125,6 +125,8 @@ echo; echo "=== family_calendar.sh (full schema)"
 load_schema "${ALL_SQL[@]}" && bash "$HERE/family_calendar.sh" || STATUS_ALL=1
 echo; echo "=== meals_shopping.sh (full schema)"
 load_schema "${ALL_SQL[@]}" && bash "$HERE/meals_shopping.sh" || STATUS_ALL=1
+echo; echo "=== health_import_export.sh (full schema)"
+load_schema "${ALL_SQL[@]}" && bash "$HERE/health_import_export.sh" || STATUS_ALL=1
 
 echo
 [[ $STATUS_ALL -eq 0 ]] && echo "All MariaDB API suites passed." || echo "Some MariaDB API suites failed."

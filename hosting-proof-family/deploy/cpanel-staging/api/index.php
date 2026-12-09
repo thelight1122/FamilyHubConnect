@@ -2046,6 +2046,74 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
         fhc_json(201, ['ok' => true, 'id' => $id]);
     }
 
+    // Health HQ export/import. A person's whole record: yourself, or (for adults) a child in the family.
+    $healthSubject = function (array $m, string $memberId) use ($pdo, $userId, $isAdultRole): ?array {
+        $q = $pdo->prepare("SELECT user_id, display_name, role FROM fhc_family_members WHERE family_id = ? AND user_id = ? AND status = 'active'");
+        $q->execute([$m['family_id'], $memberId]);
+        $row = $q->fetch();
+        if (!$row) return null;
+        if ($memberId === $userId) return $row;
+        return ($isAdultRole((string)$m['role']) && $row['role'] === 'child') ? $row : null;
+    };
+
+    if ($method === 'GET' && $path === '/api/family/health/export') {
+        $m = $getActiveMembership();
+        if ($m === null) fhc_json(403, ['ok' => false, 'message' => 'Forbidden.']);
+        $member = $healthSubject($m, (string)($_GET['member'] ?? $userId));
+        if ($member === null) fhc_json(404, ['ok' => false, 'message' => 'You can export your own health record, or a child\'s if you are an adult.']);
+        $logs = $pdo->prepare('SELECT event_type, note, logged_at FROM fhc_health_logs WHERE family_id = ? AND member_id = ? ORDER BY logged_at ASC, id ASC');
+        $logs->execute([$m['family_id'], $member['user_id']]);
+        $meds = $pdo->prepare('SELECT name, dose, schedule, created_at FROM fhc_medications WHERE family_id = ? AND member_id = ? ORDER BY name ASC');
+        $meds->execute([$m['family_id'], $member['user_id']]);
+        fhc_json(200, [
+            'ok' => true,
+            'member' => ['id' => $member['user_id'], 'name' => $member['display_name']],
+            'logs' => $logs->fetchAll(),
+            'medications' => $meds->fetchAll(),
+        ]);
+    }
+
+    if ($method === 'POST' && $path === '/api/family/health/import') {
+        fhc_require_csrf($session);
+        $m = $getActiveMembership();
+        if ($m === null || !$isAdultRole((string)$m['role'])) fhc_json(403, ['ok' => false, 'message' => 'Only adults can import health records.']);
+        $body = fhc_read_json_body();
+        $member = $healthSubject($m, (string)($body['memberId'] ?? ''));
+        if ($member === null) fhc_json(404, ['ok' => false, 'message' => 'Choose yourself or one of your children.']);
+        $rows = $body['rows'] ?? null;
+        if (!is_array($rows) || $rows === []) fhc_json(400, ['ok' => false, 'message' => 'The file has no rows to import.']);
+        if (count($rows) > 500) fhc_json(400, ['ok' => false, 'message' => 'Import at most 500 rows at a time.']);
+        $events = 0; $meds = 0; $skipped = [];
+        $addLog = $pdo->prepare('INSERT INTO fhc_health_logs (id, family_id, member_id, logged_by, event_type, note, logged_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
+        $addMed = $pdo->prepare('INSERT INTO fhc_medications (id, family_id, member_id, name, dose, schedule) VALUES (?, ?, ?, ?, ?, ?)');
+        $pdo->beginTransaction();
+        foreach (array_values($rows) as $i => $row) {
+            $line = $i + 2; // row 1 of the file is the header
+            if (!is_array($row)) { $skipped[] = ['row' => $line, 'reason' => 'unreadable']; continue; }
+            $record = strtolower(trim((string)($row['record'] ?? '')));
+            if ($record === 'event') {
+                $type = mb_substr(trim((string)($row['type'] ?? '')), 0, 80);
+                $note = trim((string)($row['note'] ?? ''));
+                $date = trim((string)($row['date'] ?? ''));
+                $ts = preg_match('/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}(:\d{2})?)?$/', $date) ? strtotime($date) : false;
+                if ($type === '' && $note === '') { $skipped[] = ['row' => $line, 'reason' => 'no type or note']; continue; }
+                if ($ts === false) { $skipped[] = ['row' => $line, 'reason' => 'date must look like 2026-12-09']; continue; }
+                $addLog->execute([bin2hex(random_bytes(16)), $m['family_id'], $member['user_id'], $userId, $type !== '' ? $type : 'Other', $note, date('Y-m-d H:i:s', $ts)]);
+                $events++;
+            } elseif ($record === 'medication') {
+                $name = mb_substr(trim((string)($row['medication'] ?? '')), 0, 160);
+                if ($name === '') { $skipped[] = ['row' => $line, 'reason' => 'no medication name']; continue; }
+                $addMed->execute([bin2hex(random_bytes(16)), $m['family_id'], $member['user_id'], $name,
+                    mb_substr(trim((string)($row['dose'] ?? '')), 0, 120), mb_substr(trim((string)($row['schedule'] ?? '')), 0, 120)]);
+                $meds++;
+            } else {
+                $skipped[] = ['row' => $line, 'reason' => 'record must be event or medication'];
+            }
+        }
+        $pdo->commit();
+        fhc_json(200, ['ok' => true, 'events' => $events, 'medications' => $meds, 'skipped' => $skipped]);
+    }
+
     // --- 7. Constitution ---
     if ($method === 'GET' && $path === '/api/family/constitution') {
         $m = $getActiveMembership();
