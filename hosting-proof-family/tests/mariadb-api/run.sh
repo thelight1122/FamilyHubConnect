@@ -31,7 +31,7 @@ AI_PID=""
 
 # Schema files in production order. child_age_check.sh applies child_age_check itself.
 BASE_SQL=(auth_and_core chores_rewards_invites family_modules locations allowance_ledger managed_child_profiles child_usernames location_sharing_control)
-ALL_SQL=("${BASE_SQL[@]}" child_age_check family_bank accountability creator_studio media_attachments password_reset loan_repayments family_announcements family_calendar meals_shopping)
+ALL_SQL=("${BASE_SQL[@]}" child_age_check family_bank accountability creator_studio media_attachments password_reset loan_repayments family_announcements family_calendar meals_shopping digital_desk)
 
 cleanup() {
   [[ -n "$PHP_PID" ]] && kill "$PHP_PID" 2>/dev/null
@@ -85,7 +85,8 @@ for ext in pdo_mysql mbstring fileinfo; do
 done
 # A fake Ollama for the meal-ideas tests; touching $FAKE_AI_DOWN makes it fail.
 export FAKE_AI_DOWN="$WORK/ai_down"
-FAKE_AI_DOWN="$(cd "$WORK" && (pwd -W 2>/dev/null || pwd))/ai_down" php -S "127.0.0.1:$AI_PORT" "$HERE/fake_ollama.php" >"$WORK/ai.log" 2>&1 &
+export FAKE_AI_LAST="$WORK/ai_last.json"  # the last request the fake received
+FAKE_AI_DOWN="$(cd "$WORK" && (pwd -W 2>/dev/null || pwd))/ai_down" FAKE_AI_LAST="$(cd "$WORK" && (pwd -W 2>/dev/null || pwd))/ai_last.json" php -S "127.0.0.1:$AI_PORT" "$HERE/fake_ollama.php" >"$WORK/ai.log" 2>&1 &
 AI_PID=$!
 php "${PHP_ARGS[@]}" -S "127.0.0.1:$API_PORT" "$WORK/router.php" >"$WORK/server.log" 2>&1 &
 PHP_PID=$!
@@ -127,6 +128,8 @@ echo; echo "=== meals_shopping.sh (full schema)"
 load_schema "${ALL_SQL[@]}" && bash "$HERE/meals_shopping.sh" || STATUS_ALL=1
 echo; echo "=== health_import_export.sh (full schema)"
 load_schema "${ALL_SQL[@]}" && bash "$HERE/health_import_export.sh" || STATUS_ALL=1
+echo; echo "=== digital_desk.sh (full schema)"
+load_schema "${ALL_SQL[@]}" && bash "$HERE/digital_desk.sh" || STATUS_ALL=1
 
 echo
 [[ $STATUS_ALL -eq 0 ]] && echo "All MariaDB API suites passed." || echo "Some MariaDB API suites failed."

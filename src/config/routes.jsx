@@ -52,6 +52,7 @@ const FamilyGovernancePage = lazy(() => import('../pages/more/FamilyGovernancePa
 const FamilyCourtPage = lazy(() => import('../pages/more/FamilyCourtPage'));
 const CalendarPage = lazy(() => import('../pages/calendar/CalendarPage'));
 const MealPlannerPage = lazy(() => import('../pages/more/MealPlannerPage'));
+const DigitalDeskPage = lazy(() => import('../pages/more/DigitalDeskPage'));
 
 // Navigation, in the family's order: Home, Map, Chores, Wallet, Calendar, Team Chat, More
 export const childNavTabs = [
@@ -117,6 +118,7 @@ export const mainLayoutRoute = {
     { path: paths.morePets, element: <PetHubPage /> },
     { path: paths.moreHealth, element: <HealthPage /> },
     { path: paths.moreMeals, element: <MealPlannerPage /> },
+    { path: paths.moreDesk, element: <DigitalDeskPage /> },
     { path: paths.moreFamily, element: <FamilyMembersPage /> },
     // Children create and vote too; adults can remove any post (migration 0700).
     { path: paths.moreCreator, element: <CreatorStudioPage /> },

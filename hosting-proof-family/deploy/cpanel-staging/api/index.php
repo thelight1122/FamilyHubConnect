@@ -285,14 +285,15 @@ function fhc_ai_configured(?array $cfg): bool
 }
 
 // Returns the model's reply, or null when it cannot be reached or says nothing.
-function fhc_ai_chat(?array $cfg, string $system, string $prompt): ?string
+// $history: earlier turns, oldest first, as ['role' => 'user'|'assistant', 'content' => ...].
+function fhc_ai_chat(?array $cfg, string $system, string $prompt, array $history = []): ?string
 {
     if (!fhc_ai_configured($cfg)) return null;
     $url = rtrim((string)$cfg['ai']['url'], '/') . '/api/chat';
     $payload = json_encode([
         'model' => (string)($cfg['ai']['model'] ?? 'gemma3:1b'),
         'stream' => false,
-        'messages' => [['role' => 'system', 'content' => $system], ['role' => 'user', 'content' => $prompt]],
+        'messages' => array_merge([['role' => 'system', 'content' => $system]], $history, [['role' => 'user', 'content' => $prompt]]),
         'options' => ['temperature' => 0.7],
     ]);
     $headers = ['Content-Type: application/json'];
@@ -2333,6 +2334,198 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
         $reply = fhc_ai_chat($cfg, $system, $prompt);
         if ($reply === null) fhc_json(502, ['ok' => false, 'message' => 'The meal ideas AI did not answer. Try again in a moment.']);
         fhc_json(200, ['ok' => true, 'text' => $reply]);
+    }
+
+    // --- Digital Desk: homework assignments and the AI Tutor. A child works on their
+    // own desk; adults see and help with each child's desk, set the learning profile
+    // and can read the tutor conversations.
+    $deskChild = function (array $m, string $childId) use ($pdo, $userId, $isAdultRole): ?array {
+        $adult = $isAdultRole((string)$m['role']);
+        if ($childId === '') {
+            if (!$adult) $childId = $userId;
+            else {
+                $first = $pdo->prepare("SELECT user_id FROM fhc_family_members WHERE family_id = ? AND role = 'child' AND status = 'active' ORDER BY display_name, user_id LIMIT 1");
+                $first->execute([$m['family_id']]);
+                $childId = (string)($first->fetchColumn() ?: '');
+            }
+        }
+        $q = $pdo->prepare("SELECT user_id, display_name FROM fhc_family_members WHERE family_id = ? AND user_id = ? AND role = 'child' AND status = 'active'");
+        $q->execute([$m['family_id'], $childId]);
+        $row = $q->fetch();
+        if (!$row) return null;
+        return ($adult || $childId === $userId) ? $row : null;
+    };
+    $deskHelp = function (string $familyId, string $childId) use ($pdo): array {
+        $q = $pdo->prepare("SELECT subject, SUM(sender = 'child') AS questions,
+                SUM(sender = 'tutor' AND helped = 1) AS helped, SUM(sender = 'tutor' AND helped = 0) AS confused
+            FROM fhc_tutor_messages WHERE family_id = ? AND child_id = ? AND subject <> ''
+              AND created_at >= NOW() - INTERVAL 60 DAY
+            GROUP BY subject ORDER BY confused DESC, questions DESC, subject ASC");
+        $q->execute([$familyId, $childId]);
+        return array_map(fn($r) => ['subject' => $r['subject'], 'questions' => (int)$r['questions'],
+            'helped' => (int)$r['helped'], 'confused' => (int)$r['confused']], $q->fetchAll());
+    };
+    $deskSubject = fn($v) => mb_substr(trim((string)$v), 0, 60);
+
+    if ($method === 'GET' && $path === '/api/family/desk') {
+        $m = $getActiveMembership();
+        if ($m === null) fhc_json(200, ['ok' => true, 'child' => null, 'children' => [], 'assignments' => [], 'messages' => [], 'profile' => null, 'help' => [], 'ai_connected' => fhc_ai_configured($cfg)]);
+        $children = [];
+        if ($isAdultRole((string)$m['role'])) {
+            $c = $pdo->prepare("SELECT user_id, display_name FROM fhc_family_members WHERE family_id = ? AND role = 'child' AND status = 'active' ORDER BY display_name, user_id");
+            $c->execute([$m['family_id']]);
+            $children = $c->fetchAll();
+        }
+        $child = $deskChild($m, (string)($_GET['child'] ?? ''));
+        if ($child === null) {
+            if ($isAdultRole((string)$m['role']) && ($_GET['child'] ?? '') === '') {
+                fhc_json(200, ['ok' => true, 'child' => null, 'children' => $children, 'assignments' => [], 'messages' => [], 'profile' => null, 'help' => [], 'ai_connected' => fhc_ai_configured($cfg)]);
+            }
+            fhc_json(404, ['ok' => false, 'message' => 'That desk is not yours to open.']);
+        }
+        $fid = $m['family_id']; $cid = $child['user_id'];
+        $a = $pdo->prepare("SELECT id, title, subject, due_date, notes, status, created_at, done_at FROM fhc_desk_assignments
+            WHERE family_id = ? AND child_id = ? AND (status = 'todo' OR done_at >= NOW() - INTERVAL 14 DAY)
+            ORDER BY status = 'done', due_date IS NULL, due_date, created_at");
+        $a->execute([$fid, $cid]);
+        $msgs = $pdo->prepare('SELECT id, sender, subject, content, helped, created_at FROM
+            (SELECT * FROM fhc_tutor_messages WHERE family_id = ? AND child_id = ? ORDER BY created_at DESC, sender DESC LIMIT 40) t
+            ORDER BY created_at ASC, sender ASC');
+        $msgs->execute([$fid, $cid]);
+        $p = $pdo->prepare('SELECT grade, learning_style, focus FROM fhc_tutor_profiles WHERE family_id = ? AND child_id = ?');
+        $p->execute([$fid, $cid]);
+        $profile = $p->fetch() ?: ['grade' => '', 'learning_style' => '', 'focus' => ''];
+        fhc_json(200, [
+            'ok' => true,
+            'child' => ['id' => $cid, 'name' => $child['display_name']],
+            'children' => $children,
+            'assignments' => $a->fetchAll(),
+            'messages' => array_map(fn($r) => array_merge($r, ['helped' => $r['helped'] === null ? null : (bool)$r['helped']]), $msgs->fetchAll()),
+            'profile' => $profile,
+            'help' => $deskHelp($fid, $cid),
+            'ai_connected' => fhc_ai_configured($cfg),
+        ]);
+    }
+
+    if ($method === 'POST' && $path === '/api/family/desk/assignments') {
+        fhc_require_csrf($session);
+        $m = $getActiveMembership();
+        if ($m === null) fhc_json(403, ['ok' => false, 'message' => 'Forbidden.']);
+        $b = fhc_read_json_body();
+        $child = $deskChild($m, (string)($b['childId'] ?? ''));
+        if ($child === null) fhc_json(404, ['ok' => false, 'message' => 'Choose a child in your family.']);
+        $title = mb_substr(trim((string)($b['title'] ?? '')), 0, 200);
+        if ($title === '') fhc_json(400, ['ok' => false, 'message' => 'What is the assignment?']);
+        $due = trim((string)($b['dueDate'] ?? ''));
+        $dueOk = $due === '' || (preg_match('/^\d{4}-\d{2}-\d{2}$/', $due) && ($d = DateTimeImmutable::createFromFormat('!Y-m-d', $due)) && $d->format('Y-m-d') === $due);
+        if (!$dueOk) {
+            fhc_json(400, ['ok' => false, 'message' => 'The due date is not valid.']);
+        }
+        $id = bin2hex(random_bytes(16));
+        $pdo->prepare('INSERT INTO fhc_desk_assignments (id, family_id, child_id, title, subject, due_date, notes, created_by_user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$id, $m['family_id'], $child['user_id'], $title, $deskSubject($b['subject'] ?? ''), $due !== '' ? $due : null,
+                mb_substr(trim((string)($b['notes'] ?? '')), 0, 2000), $userId]);
+        fhc_json(201, ['ok' => true, 'id' => $id]);
+    }
+
+    if (preg_match('#^/api/family/desk/assignments/([a-f0-9]+)(?:/(done|todo))?$#i', $path, $matches) && ($method === 'POST' || $method === 'DELETE')) {
+        fhc_require_csrf($session);
+        $m = $getActiveMembership();
+        if ($m === null) fhc_json(403, ['ok' => false, 'message' => 'Forbidden.']);
+        $q = $pdo->prepare('SELECT child_id FROM fhc_desk_assignments WHERE id = ? AND family_id = ?');
+        $q->execute([$matches[1], $m['family_id']]);
+        $owner = $q->fetchColumn();
+        if ($owner === false || $deskChild($m, (string)$owner) === null) fhc_json(404, ['ok' => false, 'message' => 'Assignment not found.']);
+        if ($method === 'DELETE' && ($matches[2] ?? '') === '') {
+            $pdo->prepare('DELETE FROM fhc_desk_assignments WHERE id = ?')->execute([$matches[1]]);
+            fhc_json(200, ['ok' => true]);
+        }
+        if ($method !== 'POST' || ($matches[2] ?? '') === '') fhc_json(405, ['ok' => false, 'message' => 'Method not allowed.']);
+        $done = strtolower($matches[2]) === 'done';
+        $pdo->prepare('UPDATE fhc_desk_assignments SET status = ?, done_at = ' . ($done ? 'CURRENT_TIMESTAMP' : 'NULL') . ' WHERE id = ?')
+            ->execute([$done ? 'done' : 'todo', $matches[1]]);
+        fhc_json(200, ['ok' => true, 'status' => $done ? 'done' : 'todo']);
+    }
+
+    if ($method === 'POST' && $path === '/api/family/desk/profile') {
+        fhc_require_csrf($session);
+        $m = $getActiveMembership();
+        if ($m === null || !$isAdultRole((string)$m['role'])) fhc_json(403, ['ok' => false, 'message' => 'Only adults can set a learning profile.']);
+        $b = fhc_read_json_body();
+        $child = $deskChild($m, (string)($b['childId'] ?? ''));
+        if ($child === null) fhc_json(404, ['ok' => false, 'message' => 'Choose a child in your family.']);
+        $pdo->prepare('INSERT INTO fhc_tutor_profiles (family_id, child_id, grade, learning_style, focus) VALUES (?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE grade = VALUES(grade), learning_style = VALUES(learning_style), focus = VALUES(focus)')
+            ->execute([$m['family_id'], $child['user_id'], mb_substr(trim((string)($b['grade'] ?? '')), 0, 40),
+                mb_substr(trim((string)($b['learningStyle'] ?? '')), 0, 300), mb_substr(trim((string)($b['focus'] ?? '')), 0, 500)]);
+        fhc_json(200, ['ok' => true]);
+    }
+
+    if ($method === 'POST' && $path === '/api/family/desk/tutor') {
+        fhc_require_csrf($session);
+        $m = $getActiveMembership();
+        if ($m === null) fhc_json(403, ['ok' => false, 'message' => 'Forbidden.']);
+        if (!fhc_ai_configured($cfg)) fhc_json(503, ['ok' => false, 'error' => 'ai_not_configured', 'message' => 'The AI Tutor is not connected yet.']);
+        $b = fhc_read_json_body();
+        $child = $deskChild($m, (string)($b['childId'] ?? ''));
+        if ($child === null) fhc_json(404, ['ok' => false, 'message' => 'Choose a child in your family.']);
+        $question = mb_substr(trim((string)($b['message'] ?? '')), 0, 1500);
+        if ($question === '') fhc_json(400, ['ok' => false, 'message' => 'Ask the tutor a question.']);
+        $subject = $deskSubject($b['subject'] ?? '');
+        $fid = $m['family_id']; $cid = $child['user_id'];
+        $today = $pdo->prepare("SELECT COUNT(*) FROM fhc_tutor_messages WHERE family_id = ? AND child_id = ? AND sender = 'child' AND created_at >= CURRENT_DATE");
+        $today->execute([$fid, $cid]);
+        if ((int)$today->fetchColumn() >= 60) fhc_json(429, ['ok' => false, 'message' => 'That is a lot of questions for one day. The tutor will be ready again tomorrow.']);
+
+        $p = $pdo->prepare('SELECT grade, learning_style, focus FROM fhc_tutor_profiles WHERE family_id = ? AND child_id = ?');
+        $p->execute([$fid, $cid]);
+        $profile = $p->fetch() ?: ['grade' => '', 'learning_style' => '', 'focus' => ''];
+        $struggles = array_map(fn($h) => $h['subject'], array_slice(array_filter($deskHelp($fid, $cid), fn($h) => $h['confused'] > 0), 0, 3));
+        $who = $profile['grade'] !== '' ? "a student in {$profile['grade']}" : 'a school-age child';
+        $system = "You are a kind, patient tutor for {$child['display_name']}, $who. "
+            . 'Help them understand and work it out themselves: give a hint or a small example, then ask one short question to check. '
+            . 'Give the full answer only after they have tried, and explain why. Use short sentences and words right for their age. '
+            . 'Only help with schoolwork and learning. If they mention being hurt, unsafe or upset, kindly tell them to talk to a parent or trusted adult. '
+            . 'Never ask for personal information.'
+            . ($profile['learning_style'] !== '' ? " They learn best: {$profile['learning_style']}." : '')
+            . ($profile['focus'] !== '' ? " Their family wants extra practice on: {$profile['focus']}." : '')
+            . ($struggles ? ' They have found these harder lately, so go slower there: ' . implode(', ', $struggles) . '.' : '')
+            . ($subject !== '' ? " This question is about $subject." : '');
+        $h = $pdo->prepare('SELECT sender, content FROM (SELECT sender, content, created_at FROM fhc_tutor_messages
+            WHERE family_id = ? AND child_id = ? AND created_at >= NOW() - INTERVAL 1 DAY ORDER BY created_at DESC, sender DESC LIMIT 6) t ORDER BY created_at ASC, sender ASC');
+        $h->execute([$fid, $cid]);
+        $history = array_map(fn($r) => ['role' => $r['sender'] === 'child' ? 'user' : 'assistant', 'content' => $r['content']], $h->fetchAll());
+        $reply = fhc_ai_chat($cfg, $system, $question, $history);
+        if ($reply === null) fhc_json(502, ['ok' => false, 'message' => 'The tutor did not answer. Try again in a moment.']);
+        $askId = bin2hex(random_bytes(16)); $replyId = bin2hex(random_bytes(16));
+        $ins = $pdo->prepare('INSERT INTO fhc_tutor_messages (id, family_id, child_id, sender, asked_by_user_id, subject, content) VALUES (?, ?, ?, ?, ?, ?, ?)');
+        $ins->execute([$askId, $fid, $cid, 'child', $userId, $subject, $question]);
+        $ins->execute([$replyId, $fid, $cid, 'tutor', null, $subject, $reply]);
+        fhc_json(200, ['ok' => true, 'id' => $replyId, 'text' => $reply]);
+    }
+
+    if ($method === 'POST' && preg_match('#^/api/family/desk/tutor/([a-f0-9]+)/feedback$#i', $path, $matches)) {
+        fhc_require_csrf($session);
+        $m = $getActiveMembership();
+        if ($m === null) fhc_json(403, ['ok' => false, 'message' => 'Forbidden.']);
+        $helped = fhc_read_json_body()['helped'] ?? null;
+        if (!is_bool($helped)) fhc_json(400, ['ok' => false, 'message' => 'Say whether it helped.']);
+        $q = $pdo->prepare("SELECT child_id FROM fhc_tutor_messages WHERE id = ? AND family_id = ? AND sender = 'tutor'");
+        $q->execute([$matches[1], $m['family_id']]);
+        $owner = $q->fetchColumn();
+        if ($owner === false || $deskChild($m, (string)$owner) === null) fhc_json(404, ['ok' => false, 'message' => 'Answer not found.']);
+        $pdo->prepare('UPDATE fhc_tutor_messages SET helped = ? WHERE id = ?')->execute([$helped ? 1 : 0, $matches[1]]);
+        fhc_json(200, ['ok' => true]);
+    }
+
+    if ($method === 'DELETE' && $path === '/api/family/desk/tutor') {
+        fhc_require_csrf($session);
+        $m = $getActiveMembership();
+        if ($m === null || !$isAdultRole((string)$m['role'])) fhc_json(403, ['ok' => false, 'message' => 'Only adults can clear the tutor history.']);
+        $child = $deskChild($m, (string)($_GET['child'] ?? ''));
+        if ($child === null) fhc_json(404, ['ok' => false, 'message' => 'Choose a child in your family.']);
+        $pdo->prepare('DELETE FROM fhc_tutor_messages WHERE family_id = ? AND child_id = ?')->execute([$m['family_id'], $child['user_id']]);
+        fhc_json(200, ['ok' => true]);
     }
 
     // --- Family Calendar. Times are the family's local wall-clock time.

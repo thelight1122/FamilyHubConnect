@@ -16,6 +16,7 @@ const ICON_THEMES = {
   creator: { bg: 'from-fuchsia-400 via-pink-500 to-violet-600', lip: 'shadow-[0_6px_0_#86198f,0_12px_20px_rgba(217,70,239,0.28)]' },
   governance: { bg: 'from-teal-400 via-cyan-500 to-blue-600', lip: 'shadow-[0_6px_0_#155e75,0_12px_20px_rgba(6,182,212,0.28)]' },
   meals: { bg: 'from-orange-300 via-orange-500 to-red-500', lip: 'shadow-[0_6px_0_#9a3412,0_12px_20px_rgba(249,115,22,0.28)]' },
+  desk: { bg: 'from-sky-300 via-sky-500 to-indigo-500', lip: 'shadow-[0_6px_0_#1e3a8a,0_12px_20px_rgba(14,165,233,0.28)]' },
   calendar: { bg: 'from-rose-400 via-pink-500 to-fuchsia-600', lip: 'shadow-[0_6px_0_#9d174d,0_12px_20px_rgba(236,72,153,0.28)]' },
   transparency: { bg: 'from-slate-400 via-slate-600 to-slate-700', lip: 'shadow-[0_6px_0_#334155,0_12px_20px_rgba(71,85,105,0.28)]' },
   sports: { bg: 'from-emerald-400 via-green-500 to-lime-600', lip: 'shadow-[0_6px_0_#15803d,0_12px_20px_rgba(34,197,94,0.28)]' },
