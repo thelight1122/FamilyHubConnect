@@ -66,7 +66,7 @@ export default function HealthPage() {
   return (
     <div className="relative flex min-h-screen w-full flex-col bg-[#fffbf5] overflow-x-hidden">
       <Toast message={toast} />
-      <BackHeader title="Health Logs" backTo={paths.more} />
+      <BackHeader title="Health HQ" backTo={paths.more} />
 
       {/* 3D Pixar Health Hero */}
       <div className="p-4">

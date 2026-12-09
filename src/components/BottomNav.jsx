@@ -11,7 +11,7 @@ export default function BottomNav({ tabs }) {
       aria-label="Mobile navigation"
       className="fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-xl border-t-2 border-amber-100 px-3 pt-2 pb-3 shadow-lifted"
     >
-      <div className="max-w-md mx-auto grid grid-cols-4 gap-2">
+      <div className="max-w-xl mx-auto grid gap-1" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
         {tabs.map((tab) => {
           const active = pathname === tab.match || (tab.match === paths.more && pathname.startsWith('/more/') && pathname !== paths.moreMap);
           return (
@@ -28,10 +28,10 @@ export default function BottomNav({ tabs }) {
               <Icon3D
                 name={tab.icon3d ?? 'more'}
                 fallbackIcon={tab.icon}
-                sizeClass="size-9"
+                sizeClass={tabs.length > 5 ? 'size-7' : 'size-9'}
                 className={active ? 'scale-105' : 'opacity-80'}
               />
-              <span className="text-[11px] font-extrabold mt-1 tracking-tight">{tab.label}</span>
+              <span className="text-[10px] sm:text-[11px] font-extrabold mt-1 tracking-tight truncate max-w-full">{tab.label}</span>
             </button>
           );
         })}

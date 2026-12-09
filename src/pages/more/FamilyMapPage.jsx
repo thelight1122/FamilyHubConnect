@@ -207,14 +207,6 @@ export default function FamilyMapPage() {
                       </p>
                     </div>
                   </div>
-                  <a
-                    href={`https://www.openstreetmap.org/?mlat=${selected.latitude}&mlon=${selected.longitude}#map=16/${selected.latitude}/${selected.longitude}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-xs font-extrabold text-primary hover:underline shrink-0"
-                  >
-                    Open Map
-                  </a>
                 </div>
               )}
             </>
