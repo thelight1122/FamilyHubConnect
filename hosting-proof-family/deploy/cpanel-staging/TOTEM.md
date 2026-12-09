@@ -103,3 +103,7 @@ Record conventions, ownership, risks, and useful reference information for this 
 ## 2026-12-09 — Adult-controlled location sharing live (Claude Code, Verus)
 - Needs `sql/mariadb114_location_sharing_control.sql` **before** the bundle (every API call reads `fhc_family_members.location_sharing`).
 - Live: `fhc-staging-20261209-0321.zip` (main `28064e7`). Adults switch each child's sharing on the Family Map (off by default). Tracey confirmed it works.
+
+## 2026-12-09 — Meal Planner and Shopping List live (Claude Code, Verus)
+- Needs `sql/mariadb114_meals_shopping.sql` (`fhc_meal_plan`, `fhc_shopping_items`).
+- Live: `fhc-staging-20261209-0407.zip` (main `7736c1b`). Tracey confirmed it works. Meal Ideas stay unconnected until `ai.url` is set in the staging config.
