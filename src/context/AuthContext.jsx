@@ -217,6 +217,25 @@ export function AuthProvider({ children }) {
     return { ok: false, message: 'Avatar saving requires a live account.' };
   }, [csrfToken]);
 
+  // Child mode: an adult hands the phone to an under-13 child (no login of their
+  // own). The server then treats this session as the child; the adult's password
+  // ends it. The page reloads so every screen starts fresh as the new person.
+  const startChildMode = useCallback(async (childId) => {
+    const { ok, data } = await apiJson('/api/family/child-mode/start', { method: 'POST', body: { childId }, csrfToken });
+    if (!ok) return { ok: false, message: data.message || 'Could not start Child mode.' };
+    localStorage.setItem('fhc_user_role', 'child');
+    window.location.assign('/child/dashboard');
+    return { ok: true };
+  }, [csrfToken]);
+
+  const exitChildMode = useCallback(async (password) => {
+    const { ok, data } = await apiJson('/api/family/child-mode/exit', { method: 'POST', body: { password }, csrfToken });
+    if (!ok) return { ok: false, message: data.message || 'Could not leave Child mode.' };
+    localStorage.setItem('fhc_user_role', 'adult');
+    window.location.assign('/adult/dashboard');
+    return { ok: true };
+  }, [csrfToken]);
+
   const logout = useCallback(async () => { 
     if (runtimeConfig.authMode === 'api') {
       await apiJson('/api/auth/logout', { method: 'POST', csrfToken }).catch(() => {});
@@ -242,13 +261,16 @@ export function AuthProvider({ children }) {
     setFamilyRole,
     saveAvatar,
     logout, 
+    childMode: sessionUser?.child_mode ?? null,
+    startChildMode,
+    exitChildMode,
     currentUser, 
     role,
     mockAuthEnabled: runtimeConfig.mockAuthEnabled,
     apiAuthEnabled: runtimeConfig.authMode === 'api',
     liveAuthEnabled: runtimeConfig.authMode === 'api',
     csrfToken,
-  }), [authReady, isLoggedIn, login, requestPasswordReset, updateRecoveredPassword, signUp, setFamilyRole, saveAvatar, logout, currentUser, role, csrfToken]);
+  }), [authReady, isLoggedIn, login, requestPasswordReset, updateRecoveredPassword, signUp, setFamilyRole, saveAvatar, logout, sessionUser, startChildMode, exitChildMode, currentUser, role, csrfToken]);
 
   return (
     <AuthContext.Provider value={contextValue}>

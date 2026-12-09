@@ -30,7 +30,7 @@ PHP_PID=""
 AI_PID=""
 
 # Schema files in production order. child_age_check.sh applies child_age_check itself.
-BASE_SQL=(auth_and_core chores_rewards_invites family_modules locations allowance_ledger managed_child_profiles child_usernames location_sharing_control)
+BASE_SQL=(auth_and_core chores_rewards_invites family_modules locations allowance_ledger managed_child_profiles child_usernames location_sharing_control child_mode)
 ALL_SQL=("${BASE_SQL[@]}" child_age_check family_bank accountability creator_studio media_attachments password_reset loan_repayments family_announcements family_calendar meals_shopping digital_desk)
 
 cleanup() {
@@ -130,6 +130,8 @@ echo; echo "=== health_import_export.sh (full schema)"
 load_schema "${ALL_SQL[@]}" && bash "$HERE/health_import_export.sh" || STATUS_ALL=1
 echo; echo "=== digital_desk.sh (full schema)"
 load_schema "${ALL_SQL[@]}" && bash "$HERE/digital_desk.sh" || STATUS_ALL=1
+echo; echo "=== child_mode.sh (full schema)"
+load_schema "${ALL_SQL[@]}" && bash "$HERE/child_mode.sh" || STATUS_ALL=1
 
 echo
 [[ $STATUS_ALL -eq 0 ]] && echo "All MariaDB API suites passed." || echo "Some MariaDB API suites failed."

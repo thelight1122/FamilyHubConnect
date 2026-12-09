@@ -130,7 +130,13 @@ function ChildPanel({ member, invites, onDone, onError }) {
 
 export default function FamilyMembersPage() {
   const [toast, showToast] = useToast();
-  const { currentUser } = useAuth();
+  const { currentUser, startChildMode } = useAuth();
+
+  const handToChild = async (member) => {
+    if (!window.confirm(`Hand the phone to ${member.display_name}? The app will switch to their view. Your password switches it back.`)) return;
+    const outcome = await startChildMode(member.user_id);
+    if (!outcome.ok) showToast(outcome.message);
+  };
   const { family, membership, members, canUseLiveData, reload } = useFamilyCore();
   const isAdult = membership?.role === 'adult';
   const invites = useInvites(isAdult ? family?.id : undefined);
@@ -331,6 +337,15 @@ export default function FamilyMembersPage() {
                         )}
                         {canOpen && (
                           <span className="material-symbols-outlined text-slate-400" aria-hidden="true">{isOpen ? 'expand_less' : 'chevron_right'}</span>
+                        )}
+                        {isAdult && member.managed && (
+                          <button
+                            onClick={() => handToChild(member)}
+                            className="flex items-center gap-1 rounded-lg bg-violet-50 px-2 py-1 text-xs font-bold text-violet-700 hover:bg-violet-100"
+                          >
+                            <span className="material-symbols-outlined text-sm">child_care</span>
+                            Child mode
+                          </button>
                         )}
                         {isAdult && member.user_id !== currentUser?.id && !member.managed && (
                           <button onClick={() => changeRole(member)} className="rounded-lg px-2 py-1 text-xs font-bold text-primary hover:bg-primary/5">
