@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { paths } from '../../config/paths';
 import BackHeader from '../../components/BackHeader';
 import Icon3D from '../../components/Icon3D';
@@ -9,6 +9,7 @@ import useAuth from '../../context/useAuth';
 import useFamilyCore from '../../hooks/useFamilyCore';
 import useHealth, { HEALTH_EVENT_TYPES } from '../../hooks/useHealth';
 import { FAMILY_NOT_READY } from '../../hooks/liveResult';
+import { HEALTH_CSV_COLUMNS, csvToHealthRows, downloadText, healthReportHtml, healthToCsv, slug } from '../../lib/healthFiles';
 
 const EVENT_ICONS = {
   Illness: 'sick',
@@ -27,7 +28,7 @@ export default function HealthPage() {
   const health = useHealth(family?.id);
   const { currentUser, apiAuthEnabled } = useAuth();
   const myId = currentUser?.id;
-  const isAdult = membership?.role === 'adult';
+  const isAdult = membership?.role === 'adult' || membership?.role === 'owner';
 
   // Whose health is shown: yourself, or (for adults) one of the children.
   const people = members.filter((m) => m.user_id === myId || (isAdult && m.role === 'child'));
@@ -38,6 +39,72 @@ export default function HealthPage() {
   const medications = health.medications.filter((med) => med.member_id === subject?.user_id);
 
   const [medForm, setMedForm] = useState({ name: '', dose: '', schedule: '' });
+  const [busy, setBusy] = useState(false);
+  const [importNote, setImportNote] = useState(null);
+  const fileInput = useRef(null);
+
+  const handleExport = async (format) => {
+    if (!subject) return;
+    // Open the report window inside the tap, before waiting, so it isn't blocked as a pop-up.
+    const win = format === 'pdf' ? window.open('', '_blank') : null;
+    if (format === 'pdf' && !win) {
+      showToast('Allow pop-ups to save the PDF.');
+      return;
+    }
+    setBusy(true);
+    const outcome = await health.exportRecord(subject.user_id);
+    setBusy(false);
+    if (!outcome.ok) {
+      win?.close();
+      showToast(outcome.message);
+      return;
+    }
+    const day = new Date().toISOString().slice(0, 10);
+    if (format === 'csv') {
+      downloadText(`health-${slug(outcome.data.member.name)}-${day}.csv`, healthToCsv(outcome.data), 'text/csv;charset=utf-8');
+    } else {
+      win.document.open();
+      win.document.write(healthReportHtml(outcome.data));
+      win.document.close();
+    }
+  };
+
+  const handleTemplate = () => {
+    const sample = [
+      HEALTH_CSV_COLUMNS.join(','),
+      'event,2026-11-01,Doctor Visit,Yearly checkup,,,',
+      'medication,,,,Vitamin D,1 tablet,every morning',
+    ].join('\r\n');
+    downloadText('health-import-template.csv', sample + '\r\n', 'text/csv;charset=utf-8');
+  };
+
+  const handleImportFile = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !subject) return;
+    if (file.size > 1024 * 1024) {
+      showToast('That file is too large (1 MB at most).');
+      return;
+    }
+    const { rows, error } = csvToHealthRows(await file.text());
+    if (error) {
+      setImportNote({ ok: false, text: error });
+      return;
+    }
+    setBusy(true);
+    const outcome = await health.importRows(subject.user_id, rows);
+    setBusy(false);
+    if (!outcome.ok) {
+      setImportNote({ ok: false, text: outcome.message });
+      return;
+    }
+    const { events, medications: meds, skipped } = outcome.result;
+    setImportNote({
+      ok: true,
+      text: `Imported ${events} ${events === 1 ? 'event' : 'events'} and ${meds} ${meds === 1 ? 'medication' : 'medications'}.`,
+      skipped,
+    });
+  };
 
   const handleSave = async () => {
     if (apiAuthEnabled) {
@@ -127,6 +194,75 @@ export default function HealthPage() {
           </button>
         </div>
       </div>
+
+      {/* Records: export for a doctor or a spreadsheet; adults import from CSV */}
+      {health.live && subject && (
+        <div className="px-4 pt-4">
+          <div className="rounded-xl border border-slate-100 bg-white p-4 shadow-sm">
+            <p className="text-slate-900 text-base font-bold">Records</p>
+            <p className="text-slate-500 text-sm">
+              {subject.user_id === myId ? 'Your' : `${subject.display_name}'s`} full health record
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => handleExport('pdf')}
+                className="flex items-center gap-1 rounded-lg bg-primary px-3 py-2 text-sm font-bold text-white disabled:opacity-50"
+              >
+                <span className="material-symbols-outlined text-base">picture_as_pdf</span>
+                Save as PDF
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => handleExport('csv')}
+                className="flex items-center gap-1 rounded-lg border border-primary px-3 py-2 text-sm font-bold text-primary disabled:opacity-50"
+              >
+                <span className="material-symbols-outlined text-base">download</span>
+                Download CSV
+              </button>
+              {isAdult && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => fileInput.current?.click()}
+                  className="flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold text-slate-700 disabled:opacity-50"
+                >
+                  <span className="material-symbols-outlined text-base">upload</span>
+                  Import CSV
+                </button>
+              )}
+            </div>
+            {isAdult && (
+              <>
+                <input ref={fileInput} type="file" accept=".csv,text/csv" className="hidden" onChange={handleImportFile} />
+                <p className="mt-2 text-xs text-slate-500">
+                  Imports go into {subject.user_id === myId ? 'your' : `${subject.display_name}'s`} record.{' '}
+                  <button type="button" onClick={handleTemplate} className="font-semibold text-primary underline">
+                    Get the CSV template
+                  </button>
+                </p>
+              </>
+            )}
+            {importNote && (
+              <div className={`mt-3 rounded-lg p-3 text-sm ${importNote.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-700'}`}>
+                <p className="font-semibold">{importNote.text}</p>
+                {importNote.skipped?.length > 0 && (
+                  <ul className="mt-1 list-disc pl-5 text-xs">
+                    {importNote.skipped.slice(0, 10).map((s) => (
+                      <li key={s.row}>
+                        Row {s.row} skipped: {s.reason}
+                      </li>
+                    ))}
+                    {importNote.skipped.length > 10 && <li>and {importNote.skipped.length - 10} more</li>}
+                  </ul>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Medication Tracker Section */}
       <div className="px-4 pt-6">
