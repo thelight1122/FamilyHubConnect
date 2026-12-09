@@ -1211,7 +1211,7 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
         fhc_json(200, ['ok' => true, 'role' => $newRole]);
     }
 
-    // --- Family Announcements. Adults post from Team Chat; every member sees
+    // --- Family Announcements. Adults post from Family Chat; every member sees
     // them on Home until an adult clears them; a child must confirm each one.
     if ($method === 'GET' && $path === '/api/family/announcements') {
         $m = $getActiveMembership();
