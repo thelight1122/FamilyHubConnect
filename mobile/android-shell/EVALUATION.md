@@ -48,3 +48,9 @@ Two test families made on staging; Family A uploaded a timeline photo.
   be a later, shared decision.
 - **Release:** a signed release build, and `webContentsDebuggingEnabled` set to
   false for release (it is on here for testing).
+
+## Decision: certificate (2026-12-09)
+The host can't change its AutoSSL issuer (SSL.com). Tracey and Verus keep the
+in-app trust anchor permanently: it is scoped to familyhub-connect.online,
+keeps the system trust store, and the root is valid to 2046. A hand-installed
+90-day certificate was rejected: one missed renewal takes the site down.
