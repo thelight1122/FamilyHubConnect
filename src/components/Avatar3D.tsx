@@ -12,7 +12,7 @@ interface Avatar3DProps {
 }
 
 /**
- * Renders a sculpted 3D Pixar-style character avatar from a saved recipe or deterministic seed.
+ * Renders a character avatar in the app's glossy 3D tile style, from a saved recipe or a deterministic seed.
  */
 export default function Avatar3D({
   avatarUrl,
@@ -30,7 +30,7 @@ export default function Avatar3D({
   return (
     <div
       title={name || undefined}
-      className={`${sizeClass} rounded-full overflow-hidden border-2 border-white shadow-[0_4px_0_rgba(148,163,184,0.4),0_8px_16px_rgba(15,23,42,0.16)] shrink-0 ${animate ? 'animate-pixar-float' : ''} ${className}`}
+      className={`${sizeClass} shrink-0 drop-shadow-[0_6px_10px_rgba(15,23,42,0.18)] ${animate ? 'animate-pixar-float' : ''} ${className}`}
       dangerouslySetInnerHTML={{ __html: svgMarkup }}
     />
   );

@@ -110,7 +110,7 @@ export default function FamilyMapPage() {
 
       const html = `
         <div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-92%);cursor:pointer;">
-          <div style="width:${isSelected ? 54 : 46}px;height:${isSelected ? 54 : 46}px;border-radius:9999px;border:3px solid ${isSelected ? '#2563eb' : '#ffffff'};box-shadow:0 6px 16px rgba(15,23,42,0.28);overflow:hidden;background:#fff;">
+          <div style="width:${isSelected ? 54 : 46}px;height:${isSelected ? 54 : 46}px;border-radius:28%;outline:3px solid ${isSelected ? '#2563eb' : 'transparent'};outline-offset:2px;filter:drop-shadow(0 6px 8px rgba(15,23,42,0.3));">
             ${avatarSvg}
           </div>
           <span style="margin-top:3px;padding:2px 8px;border-radius:9999px;background:${isSelected ? '#2563eb' : '#0f172a'};color:#fff;font-size:11px;font-weight:800;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.25);">

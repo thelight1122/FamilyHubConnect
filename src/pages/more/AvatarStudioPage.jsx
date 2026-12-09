@@ -62,7 +62,6 @@ export default function AvatarStudioPage() {
             name={currentUser?.name || 'You'}
             sizeClass="size-32"
             animate
-            className="ring-4 ring-white/50"
           />
           <div className="flex-1 text-center sm:text-left space-y-2">
             <span className="inline-flex items-center gap-1 rounded-full bg-white/25 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider">
