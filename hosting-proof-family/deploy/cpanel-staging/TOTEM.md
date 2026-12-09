@@ -118,3 +118,7 @@ Record conventions, ownership, risks, and useful reference information for this 
 ## 2026-12-09 — Digital Desk live (Claude Code, Verus)
 - Needs `sql/mariadb114_digital_desk.sql` (`fhc_desk_assignments`, `fhc_tutor_profiles`, `fhc_tutor_messages`).
 - Live: `fhc-staging-20261209-0819.zip` (main `3d6b215`). AI Tutor uses the existing `ai` config. Tracey confirmed it works.
+
+## 2026-12-09 — Child mode live (Claude Code, Verus)
+- Needs `sql/mariadb114_child_mode.sql` **before** the bundle (every signed-in request reads `fhc_sessions.acting_child_id`).
+- Live: `fhc-staging-20261209-1002.zip` (main `f51a820`). Adults hand the phone to an under-13 child from Family Members; the adult's password ends it. Tracey confirmed it works.
