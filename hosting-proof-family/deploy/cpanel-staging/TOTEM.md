@@ -91,3 +91,7 @@ Record conventions, ownership, risks, and useful reference information for this 
 
 ## 2026-12-08 — Savings goal form live (Claude Code, Verus)
 - No SQL. Live: `fhc-staging-20261208-2337.zip` (main `dd53150`). Tracey confirmed setting and changing a goal works.
+
+## 2026-12-09 — Role fix, navigation, Family Announcements live (Claude Code, Verus)
+- PR #52 and #53, no SQL: `fhc-staging-20261209-0158.zip` (main `16b6058`). The login role picker is removed; Governance and Transparency work for adults (Tracey's account was corrected from `child` to `adult` in `fhc_users`).
+- PR #54 needs `sql/mariadb114_family_announcements.sql` (`fhc_family_announcements`, `fhc_family_announcement_acks`). Live: `fhc-staging-20261209-0226.zip` (main `64a915b`). Tracey confirmed announcements work.
