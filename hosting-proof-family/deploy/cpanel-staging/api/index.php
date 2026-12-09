@@ -1872,9 +1872,19 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
         $root = $mediaRoot();
         $file = $media && $root !== null ? $root . DIRECTORY_SEPARATOR . $media['family_id'] . DIRECTORY_SEPARATOR . $media['file_name'] : null;
         if ($file === null || !is_file($file)) fhc_json(404, ['ok' => false, 'message' => 'Not found.']);
+        // Revalidate every time: a cached photo must never be replayed to the
+        // next person signed in on a shared phone or computer. The ETag lets an
+        // authorized request get a cheap 304 instead of the whole file.
+        $etag = '"' . $matches[1] . '"';
+        header('Cache-Control: private, no-cache');
+        header('ETag: ' . $etag);
+        header('Vary: Cookie');
+        if (trim((string)($_SERVER['HTTP_IF_NONE_MATCH'] ?? '')) === $etag) {
+            http_response_code(304);
+            exit;
+        }
         header('Content-Type: ' . $media['mime_type']);
         header('Content-Length: ' . filesize($file));
-        header('Cache-Control: private, max-age=3600');
         header('Content-Disposition: inline');
         header("Content-Security-Policy: default-src 'none'; sandbox");
         readfile($file);
