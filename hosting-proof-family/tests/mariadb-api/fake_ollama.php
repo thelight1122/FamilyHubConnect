@@ -7,7 +7,9 @@ header('Content-Type: application/json');
 $down = getenv('FAKE_AI_DOWN');
 if ($down && is_file($down)) { http_response_code(500); echo '{}'; exit; }
 if (($_SERVER['HTTP_AUTHORIZATION'] ?? '') !== 'Bearer test-token') { http_response_code(401); echo '{}'; exit; }
-$req = json_decode(file_get_contents('php://input'), true) ?: [];
+$raw = file_get_contents('php://input');
+$req = json_decode($raw, true) ?: [];
+if ($last = getenv('FAKE_AI_LAST')) file_put_contents($last, $raw);
 $user = '';
 foreach ($req['messages'] ?? [] as $msg) if (($msg['role'] ?? '') === 'user') $user = (string)$msg['content'];
 echo json_encode(['model' => $req['model'] ?? '', 'message' => ['role' => 'assistant',
