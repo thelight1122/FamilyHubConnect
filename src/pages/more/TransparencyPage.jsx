@@ -38,8 +38,8 @@ const boundaryRows = [
   },
   {
     label: 'Transparency',
-    value: 'Placeholder active',
-    detail: 'Governance events can be shaped before live persistence.',
+    value: 'Visible to adults',
+    detail: 'Every area below shows what the Assistant may and may not read.',
     icon: 'visibility',
   },
 ];
