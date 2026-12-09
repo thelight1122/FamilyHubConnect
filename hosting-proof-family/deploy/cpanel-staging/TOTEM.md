@@ -88,3 +88,6 @@ Record conventions, ownership, risks, and useful reference information for this 
 ## 2026-12-08 — Family Bank loan repayments live (Claude Code, Verus)
 - Needs `sql/mariadb114_loan_repayments.sql` (ledger `repayment_of_loan_id`, loan status `repaid`).
 - Live: `fhc-staging-20261208-0810.zip` (main `bb11dfd`). Tracey confirmed repayments work.
+
+## 2026-12-08 — Savings goal form live (Claude Code, Verus)
+- No SQL. Live: `fhc-staging-20261208-2337.zip` (main `dd53150`). Tracey confirmed setting and changing a goal works.

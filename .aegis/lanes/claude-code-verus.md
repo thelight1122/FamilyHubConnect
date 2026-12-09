@@ -237,3 +237,7 @@ Uncertainty / open:
 ## 2026-12-08 — Family Bank loan repayments live on staging (Claude Code, Verus)
 - PR #48 (`bb11dfd`): `POST /api/family/bank/loans/{id}/repay`. The borrower or a family adult repays from the borrower's wallet; never more than is owed or than the wallet holds. A negative `loan_repayment` ledger entry carries `repayment_of_loan_id`; a loan paid in full becomes `repaid`. `GET /api/family/bank` returns `repaid_cents`. Parent Active Loans and the child's new My Loans section have Repay forms; Allowance Wallet history labels loan payouts and repayments. New SQL `mariadb114_loan_repayments.sql`; MariaDB suite `loan_repayments.sh` (18 checks).
 - Tracey ran the SQL and uploaded `fhc-staging-20261208-0810.zip` (`index-DykZJpg9.js` live) and confirmed repayments work. Open: savings-goal form, production database, legal review.
+
+## 2026-12-08 — Savings goal form live on staging (Claude Code, Verus)
+- PR #50 (`dd53150`): the child's Family Bank wallet goal card gets a working **Set a Goal / Change Goal** form (title up to 80 characters, amount) on the existing `POST /api/family/bank/goal`, which replaces rather than adds. Front end only; no SQL.
+- Tracey uploaded `fhc-staging-20261208-2337.zip` (`index-DJHBG8lU.js` live) and confirmed setting and changing a goal works. Open: production database setup, legal review.
