@@ -25,6 +25,10 @@ RewriteRule \.(env|sql|log|bak|map|sh|ps1|md|json|lock|yml|yaml)$ - [F,L]
   Header always set Permissions-Policy "geolocation=(self), microphone=(self), camera=(self)"
 </IfModule>
 
+# Pass the Authorization header through to PHP (Google Play notifications sign with it).
+RewriteCond %{HTTP:Authorization} .
+RewriteRule ^ - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
 # 4. Route /api (with or without trailing slash) to thin PHP front controller (never SPA fallback)
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteRule ^api(?:/.*)?$ /api/index.php [QSA,L]
