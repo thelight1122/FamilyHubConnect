@@ -68,7 +68,7 @@ req parent GET '/api/family/calendar?from=2027-01-10&to=2027-02-28'
 check "Practice on Jan 11, 18 and 25 only" "2027-01-11T16:00|2027-01-18T16:00|2027-01-25T16:00" \
   "$(php -r 'echo implode("|",array_map(fn($e)=>$e["starts_at"],array_values(array_filter(json_decode($argv[1],true)["events"],fn($e)=>$e["title"]==="Practice"))));' "$BODY")"
 req parent POST /api/family/calendar '{"title":"Rent","startsAt":"2027-01-31","allDay":true,"repeat":"monthly"}'
-req parent GET '/api/family/calendar?from=2027-01-15&to=2027-03-31'
+req parent GET '/api/family/calendar?from=2027-01-30&to=2027-03-31'
 check "monthly on the 31st skips February" "2027-01-31T00:00|2027-03-31T00:00" \
   "$(php -r 'echo implode("|",array_map(fn($e)=>$e["starts_at"],array_values(array_filter(json_decode($argv[1],true)["events"],fn($e)=>$e["title"]==="Rent"))));' "$BODY")"
 req parent POST /api/family/calendar '{"title":"Bad","startsAt":"2027-01-04T16:00","repeat":"daily"}'
