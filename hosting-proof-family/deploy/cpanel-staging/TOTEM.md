@@ -111,3 +111,6 @@ Record conventions, ownership, risks, and useful reference information for this 
 ## 2026-12-09 — Meal Ideas AI server live (Claude Code, Verus)
 - AWS EC2 `fhc-ai` (`t9g.small`, Ubuntu 26.04 arm64, Elastic IP `77.112.101.38`): Ollama `gemma3:1b` on localhost behind Caddy at `https://ai.familyhub-connect.online` (Bearer token; only `/api/chat`, `/api/tags`).
 - Staging config `ai` block set (token kept out of the repo); `/api/health` shows `ai.configured: true`. Tracey confirmed Meal Ideas works.
+
+## 2026-12-09 — Health HQ import/export and health privacy live (Claude Code, Verus)
+- No SQL. Live: `fhc-staging-20261209-0802.zip` (main `7fbae29`, PRs #63 and #64). Health HQ exports PDF and CSV and imports CSV (adults); health entries are visible only to the person and their family's adults. Tracey confirmed it works.
