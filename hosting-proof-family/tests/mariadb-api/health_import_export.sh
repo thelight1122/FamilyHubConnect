@@ -49,4 +49,26 @@ check "another family cannot export the child" 404 "$STATUS"
 req parent GET /api/family/health/export
 check "an adult exports their own record" Parent "$(jget member.name)"
 
+echo "Privacy of the health list"
+req parent POST /api/family/health/log "{\"memberId\":\"$PARENT\",\"eventType\":\"Doctor Visit\",\"note\":\"parent private\"}"
+check "an adult logs their own event" 201 "$STATUS"
+req kid POST /api/family/health/log "{\"memberId\":\"$PARENT\",\"eventType\":\"Illness\",\"note\":\"forged\"}"
+check "a child cannot log for an adult" 404 "$STATUS"
+req kid POST /api/family/health/log '{"eventType":"Injury","note":"scraped knee"}'
+check "a child logs their own event" 201 "$STATUS"
+req stranger POST /api/family/health/log "{\"memberId\":\"$KID\",\"eventType\":\"Illness\",\"note\":\"x\"}"
+check "another family cannot log for the child" 404 "$STATUS"
+req parent POST /api/family/health/medication "{\"memberId\":\"$PARENT\",\"name\":\"Statin\"}"
+check "an adult adds their own medication" 201 "$STATUS"
+req parent POST /api/family/health/medication "{\"memberId\":\"$(uid hstranger@test.local)\",\"name\":\"X\"}"
+check "an adult cannot add medication for another family" 404 "$STATUS"
+req kid GET /api/family/health
+check "the child's list has no adult entries" 0 "$(php -r '$j=json_decode($argv[1],true); echo count(array_filter(array_merge($j["logs"],$j["medications"]),fn($r)=>$r["member_id"]!==$argv[2]));' "$BODY" "$KID")"
+check "the child still sees their own entries" 3 "$(php -r 'echo count(json_decode($argv[1],true)["logs"]);' "$BODY")"
+req parent GET /api/family/health
+check "the adult sees their own and the child's entries" 4 "$(php -r 'echo count(json_decode($argv[1],true)["logs"]);' "$BODY")"
+check "the adult sees both medications" 2 "$(php -r 'echo count(json_decode($argv[1],true)["medications"]);' "$BODY")"
+req stranger GET /api/family/health
+check "another family sees nothing" 0 "$(php -r 'echo count(json_decode($argv[1],true)["logs"]);' "$BODY")"
+
 finish

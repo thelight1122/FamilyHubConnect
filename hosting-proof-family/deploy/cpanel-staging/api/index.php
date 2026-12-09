@@ -2013,40 +2013,7 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
     }
 
     // --- 6. Health ---
-    if ($method === 'GET' && $path === '/api/family/health') {
-        $m = $getActiveMembership();
-        if ($m === null) fhc_json(200, ['ok' => true, 'logs' => [], 'medications' => []]);
-        $fid = $m['family_id'];
-        $logs = $pdo->prepare('SELECT * FROM fhc_health_logs WHERE family_id = ? ORDER BY logged_at DESC LIMIT 100');
-        $logs->execute([$fid]);
-        $meds = $pdo->prepare('SELECT * FROM fhc_medications WHERE family_id = ? ORDER BY created_at DESC');
-        $meds->execute([$fid]);
-        fhc_json(200, ['ok' => true, 'logs' => $logs->fetchAll(), 'medications' => $meds->fetchAll()]);
-    }
-
-    if ($method === 'POST' && $path === '/api/family/health/log') {
-        fhc_require_csrf($session);
-        $m = $getActiveMembership();
-        if ($m === null) fhc_json(403, ['ok' => false, 'message' => 'Forbidden.']);
-        $body = fhc_read_json_body();
-        $id = bin2hex(random_bytes(16));
-        $pdo->prepare('INSERT INTO fhc_health_logs (id, family_id, member_id, logged_by, event_type, note) VALUES (?, ?, ?, ?, ?, ?)')
-            ->execute([$id, $m['family_id'], (string)($body['memberId'] ?? $userId), $userId, trim((string)($body['eventType'] ?? 'Other')), trim((string)($body['note'] ?? ''))]);
-        fhc_json(201, ['ok' => true, 'id' => $id]);
-    }
-
-    if ($method === 'POST' && $path === '/api/family/health/medication') {
-        fhc_require_csrf($session);
-        $m = $getActiveMembership();
-        if ($m === null || !$isAdultRole((string)$m['role'])) fhc_json(403, ['ok' => false, 'message' => 'Only adults can add medications.']);
-        $body = fhc_read_json_body();
-        $id = bin2hex(random_bytes(16));
-        $pdo->prepare('INSERT INTO fhc_medications (id, family_id, member_id, name, dose, schedule) VALUES (?, ?, ?, ?, ?, ?)')
-            ->execute([$id, $m['family_id'], (string)($body['memberId'] ?? $userId), trim((string)($body['name'] ?? '')), trim((string)($body['dose'] ?? '')), trim((string)($body['schedule'] ?? ''))]);
-        fhc_json(201, ['ok' => true, 'id' => $id]);
-    }
-
-    // Health HQ export/import. A person's whole record: yourself, or (for adults) a child in the family.
+    // Health is private: you see and record your own; adults also see and record their children's.
     $healthSubject = function (array $m, string $memberId) use ($pdo, $userId, $isAdultRole): ?array {
         $q = $pdo->prepare("SELECT user_id, display_name, role FROM fhc_family_members WHERE family_id = ? AND user_id = ? AND status = 'active'");
         $q->execute([$m['family_id'], $memberId]);
@@ -2056,6 +2023,56 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
         return ($isAdultRole((string)$m['role']) && $row['role'] === 'child') ? $row : null;
     };
 
+    $healthVisibleIds = function (array $m) use ($pdo, $userId, $isAdultRole): array {
+        $ids = [$userId];
+        if ($isAdultRole((string)$m['role'])) {
+            $q = $pdo->prepare("SELECT user_id FROM fhc_family_members WHERE family_id = ? AND role = 'child' AND status = 'active'");
+            $q->execute([$m['family_id']]);
+            $ids = array_merge($ids, array_map('strval', $q->fetchAll(PDO::FETCH_COLUMN)));
+        }
+        return array_values(array_unique($ids));
+    };
+
+    if ($method === 'GET' && $path === '/api/family/health') {
+        $m = $getActiveMembership();
+        if ($m === null) fhc_json(200, ['ok' => true, 'logs' => [], 'medications' => []]);
+        $fid = $m['family_id'];
+        $ids = $healthVisibleIds($m);
+        $in = implode(',', array_fill(0, count($ids), '?'));
+        $logs = $pdo->prepare("SELECT * FROM fhc_health_logs WHERE family_id = ? AND member_id IN ($in) ORDER BY logged_at DESC LIMIT 100");
+        $logs->execute(array_merge([$fid], $ids));
+        $meds = $pdo->prepare("SELECT * FROM fhc_medications WHERE family_id = ? AND member_id IN ($in) ORDER BY created_at DESC");
+        $meds->execute(array_merge([$fid], $ids));
+        fhc_json(200, ['ok' => true, 'logs' => $logs->fetchAll(), 'medications' => $meds->fetchAll()]);
+    }
+
+    if ($method === 'POST' && $path === '/api/family/health/log') {
+        fhc_require_csrf($session);
+        $m = $getActiveMembership();
+        if ($m === null) fhc_json(403, ['ok' => false, 'message' => 'Forbidden.']);
+        $body = fhc_read_json_body();
+        $member = $healthSubject($m, (string)($body['memberId'] ?? $userId));
+        if ($member === null) fhc_json(404, ['ok' => false, 'message' => 'You can log your own health, or a child\'s if you are an adult.']);
+        $id = bin2hex(random_bytes(16));
+        $pdo->prepare('INSERT INTO fhc_health_logs (id, family_id, member_id, logged_by, event_type, note) VALUES (?, ?, ?, ?, ?, ?)')
+            ->execute([$id, $m['family_id'], $member['user_id'], $userId, trim((string)($body['eventType'] ?? 'Other')), trim((string)($body['note'] ?? ''))]);
+        fhc_json(201, ['ok' => true, 'id' => $id]);
+    }
+
+    if ($method === 'POST' && $path === '/api/family/health/medication') {
+        fhc_require_csrf($session);
+        $m = $getActiveMembership();
+        if ($m === null || !$isAdultRole((string)$m['role'])) fhc_json(403, ['ok' => false, 'message' => 'Only adults can add medications.']);
+        $body = fhc_read_json_body();
+        $member = $healthSubject($m, (string)($body['memberId'] ?? $userId));
+        if ($member === null) fhc_json(404, ['ok' => false, 'message' => 'Choose yourself or one of your children.']);
+        $id = bin2hex(random_bytes(16));
+        $pdo->prepare('INSERT INTO fhc_medications (id, family_id, member_id, name, dose, schedule) VALUES (?, ?, ?, ?, ?, ?)')
+            ->execute([$id, $m['family_id'], $member['user_id'], trim((string)($body['name'] ?? '')), trim((string)($body['dose'] ?? '')), trim((string)($body['schedule'] ?? ''))]);
+        fhc_json(201, ['ok' => true, 'id' => $id]);
+    }
+
+    // Export/import: a person's whole record (yourself, or a child for adults).
     if ($method === 'GET' && $path === '/api/family/health/export') {
         $m = $getActiveMembership();
         if ($m === null) fhc_json(403, ['ok' => false, 'message' => 'Forbidden.']);
