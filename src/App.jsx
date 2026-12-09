@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import { Routes, Route } from 'react-router-dom';
+import ChildModeBanner from './components/ChildModeBanner';
 import PageLoading from './components/PageLoading';
 import { AuthProvider } from './context/AuthContext';
 import { fallbackRoutes, mainLayoutRoute, publicRoutes, baseProtectedRoutes } from './config/routes';
@@ -9,6 +10,7 @@ function App() {
   return (
     <AuthProvider>
       <FamilyPodProvider>
+        <ChildModeBanner />
         <Suspense fallback={<PageLoading />}>
           <Routes>
             {publicRoutes.map((route) => (

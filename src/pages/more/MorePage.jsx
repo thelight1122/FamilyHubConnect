@@ -9,7 +9,7 @@ import Toast from '../../components/Toast';
 
 export default function MorePage() {
   const navigate = useNavigate();
-  const { logout, role } = useAuth();
+  const { logout, role, childMode } = useAuth();
   // Adult-only tools stay off a child's grid instead of bouncing them home.
   const features = moreFeatures.filter((f) => !f.adultOnly || role === 'adult');
   const { family, members } = useFamilyCore();
@@ -90,13 +90,15 @@ export default function MorePage() {
 
             <div className="border-t border-slate-200 mx-4" />
 
-            <button
-              onClick={handleLogout}
-              className="w-full flex items-center gap-3 px-4 py-3.5 text-left hover:bg-red-50 transition-all"
-            >
-              <span className="material-symbols-outlined text-red-400 text-xl">logout</span>
-              <span className="flex-1 text-sm font-medium text-red-500">Sign Out</span>
-            </button>
+            {!childMode && (
+              <button
+                onClick={handleLogout}
+                className="w-full flex items-center gap-3 px-4 py-3.5 text-left hover:bg-red-50 transition-all"
+              >
+                <span className="material-symbols-outlined text-red-400 text-xl">logout</span>
+                <span className="flex-1 text-sm font-medium text-red-500">Sign Out</span>
+              </button>
+            )}
           </div>
         </div>
       </div>

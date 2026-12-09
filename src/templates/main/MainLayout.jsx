@@ -14,7 +14,7 @@ import useFamilyCore from '../../hooks/useFamilyCore';
 export default function MainLayout() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const { role, currentUser, logout } = useAuth();
+  const { role, currentUser, logout, childMode } = useAuth();
 
   const currentTabs = role === 'adult' ? adultNavTabs : childNavTabs;
   const home = role === 'adult' ? paths.adultDashboard : paths.childDashboard;
@@ -98,14 +98,16 @@ export default function MainLayout() {
               <p className="text-[11px] font-bold text-violet-600">Edit Avatar</p>
             </div>
           </button>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="w-full flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 transition-colors"
-          >
-            <span className="material-symbols-outlined text-base">logout</span>
-            Sign Out
-          </button>
+          {!childMode && (
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-full flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 transition-colors"
+            >
+              <span className="material-symbols-outlined text-base">logout</span>
+              Sign Out
+            </button>
+          )}
         </div>
       </aside>
 

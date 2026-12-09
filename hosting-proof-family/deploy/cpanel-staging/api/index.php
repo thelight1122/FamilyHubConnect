@@ -247,6 +247,8 @@ function fhc_user_payload(array $row): array
         'display_name' => $row['display_name'] !== '' ? $row['display_name'] : ($row['email'] ?? $row['username'] ?? ''),
         'family_role' => $row['family_role'] === 'child' ? 'child' : 'adult',
         'avatar_url' => $row['avatar_url'] ?? '',
+        // Set while an adult has handed the phone to an under-13 child.
+        'child_mode' => isset($row['child_mode']) ? ['adult_name' => $row['child_mode']['adult_name']] : null,
     ];
 }
 
@@ -330,7 +332,7 @@ function fhc_current_session(PDO $pdo, array $cfg): ?array
     }
     $tokenHash = hash('sha256', $rawToken);
     $stmt = $pdo->prepare(
-        'SELECT s.id AS session_id, s.csrf_token, s.expires_at,
+        'SELECT s.id AS session_id, s.csrf_token, s.expires_at, s.acting_child_id,
                 u.id, u.email, u.display_name, ' . FHC_EFFECTIVE_ROLE_SQL . ' AS family_role, u.avatar_url
          FROM fhc_sessions s
          INNER JOIN fhc_users u ON u.id = s.user_id
@@ -340,7 +342,35 @@ function fhc_current_session(PDO $pdo, array $cfg): ?array
     );
     $stmt->execute([$tokenHash]);
     $row = $stmt->fetch();
-    return is_array($row) ? $row : null;
+    if (!is_array($row)) return null;
+    if ($row['acting_child_id'] !== null) {
+        // Child mode: the session works as the child, while the adult is still
+        // an adult of the same family and the child is still a managed profile.
+        $child = $pdo->prepare(
+            "SELECT u.id, u.display_name, u.avatar_url, cm.display_name AS member_name, am.display_name AS adult_member_name
+             FROM fhc_family_members cm
+             INNER JOIN fhc_users u ON u.id = cm.user_id
+             INNER JOIN fhc_family_members am ON am.family_id = cm.family_id AND am.user_id = ?
+                AND am.status = 'active' AND am.role IN ('owner', 'adult')
+             WHERE cm.user_id = ? AND cm.role = 'child' AND cm.managed = 1 AND cm.status = 'active'
+             LIMIT 1"
+        );
+        $child->execute([$row['id'], $row['acting_child_id']]);
+        $c = $child->fetch();
+        if (!is_array($c)) {
+            $pdo->prepare('UPDATE fhc_sessions SET acting_child_id = NULL WHERE id = ?')->execute([$row['session_id']]);
+            $row['acting_child_id'] = null;
+            return $row;
+        }
+        $adultName = (string)($c['adult_member_name'] ?: $row['display_name']);
+        $row['child_mode'] = ['adult_id' => $row['id'], 'adult_name' => $adultName];
+        $row['id'] = $c['id'];
+        $row['email'] = null;
+        $row['display_name'] = (string)($c['member_name'] ?: $c['display_name']);
+        $row['family_role'] = 'child';
+        $row['avatar_url'] = $c['avatar_url'];
+    }
+    return $row;
 }
 
 function fhc_require_csrf(array $session): void
@@ -563,6 +593,7 @@ if (str_starts_with($path, '/api/auth/')) {
         $session = fhc_current_session($pdo, $cfg);
         if ($session !== null) {
             fhc_require_csrf($session);
+            if (isset($session['child_mode'])) fhc_json(403, ['ok' => false, 'error' => 'child_mode', 'message' => 'An adult needs to leave Child mode first.']);
             $del = $pdo->prepare('DELETE FROM fhc_sessions WHERE id = ?');
             $del->execute([$session['session_id']]);
         }
@@ -576,6 +607,7 @@ if (str_starts_with($path, '/api/auth/')) {
             fhc_json(401, ['ok' => false, 'error' => 'unauthenticated']);
         }
         fhc_require_csrf($session);
+        if (isset($session['child_mode'])) fhc_json(403, ['ok' => false, 'error' => 'child_mode', 'message' => 'Not available in Child mode.']);
         $body = fhc_read_json_body();
         $role = ($body['family_role'] ?? '') === 'child' ? 'child' : 'adult';
         // Inside a family, the family decides; nobody changes their own role.
@@ -639,6 +671,36 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
     };
 
     $isAdultRole = static fn(string $role): bool => $role === 'owner' || $role === 'adult';
+
+    // --- Child mode: an adult hands the phone to an under-13 child (managed, no login).
+    if ($method === 'POST' && $path === '/api/family/child-mode/start') {
+        fhc_require_csrf($session);
+        if (isset($session['child_mode'])) fhc_json(409, ['ok' => false, 'message' => 'Child mode is already on.']);
+        $m = $getActiveMembership();
+        if ($m === null || !$isAdultRole((string)$m['role'])) fhc_json(403, ['ok' => false, 'message' => 'Only adults can start Child mode.']);
+        $childId = (string)(fhc_read_json_body()['childId'] ?? '');
+        $find = $pdo->prepare("SELECT display_name FROM fhc_family_members WHERE family_id = ? AND user_id = ? AND role = 'child' AND managed = 1 AND status = 'active'");
+        $find->execute([$m['family_id'], $childId]);
+        $name = $find->fetchColumn();
+        if ($name === false) fhc_json(404, ['ok' => false, 'message' => 'Child mode is for children without their own login.']);
+        $pdo->prepare('UPDATE fhc_sessions SET acting_child_id = ? WHERE id = ?')->execute([$childId, $session['session_id']]);
+        fhc_json(200, ['ok' => true, 'child' => ['id' => $childId, 'name' => $name]]);
+    }
+
+    if ($method === 'POST' && $path === '/api/family/child-mode/exit') {
+        fhc_require_csrf($session);
+        if (!isset($session['child_mode'])) fhc_json(409, ['ok' => false, 'message' => 'Child mode is not on.']);
+        $password = (string)(fhc_read_json_body()['password'] ?? '');
+        $hash = $pdo->prepare('SELECT password_hash FROM fhc_users WHERE id = ?');
+        $hash->execute([$session['child_mode']['adult_id']]);
+        $stored = $hash->fetchColumn();
+        if ($password === '' || !is_string($stored) || !password_verify($password, $stored)) {
+            sleep(1); // slows down guessing
+            fhc_json(403, ['ok' => false, 'error' => 'wrong_password', 'message' => 'That password is not right. Ask ' . $session['child_mode']['adult_name'] . ' to enter it.']);
+        }
+        $pdo->prepare('UPDATE fhc_sessions SET acting_child_id = NULL WHERE id = ?')->execute([$session['session_id']]);
+        fhc_json(200, ['ok' => true]);
+    }
 
     if ($method === 'GET' && $path === '/api/family/core') {
         $m = $getActiveMembership();
