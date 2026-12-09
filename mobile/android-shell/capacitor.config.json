@@ -1,0 +1,15 @@
+{
+  "appId": "online.familyhubconnect.app",
+  "appName": "Family Hub",
+  "webDir": "www",
+  "server": {
+    "url": "https://staging.familyhub-connect.online",
+    "errorPath": "index.html",
+    "allowNavigation": ["staging.familyhub-connect.online", "familyhub-connect.online"],
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": true
+  }
+}
