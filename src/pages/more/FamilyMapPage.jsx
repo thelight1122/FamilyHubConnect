@@ -8,6 +8,8 @@ import Icon3D from '../../components/Icon3D';
 import Toast from '../../components/Toast';
 import { paths } from '../../config/paths';
 import useAuth from '../../context/useAuth';
+import useFamilyCore from '../../hooks/useFamilyCore';
+import useInvites from '../../hooks/useInvites';
 import useFamilyLocations from '../../hooks/useFamilyLocations';
 import useToast from '../../hooks/useToast';
 import { parseAvatarUrl, renderAvatarSvg } from '../../lib/avatar';
@@ -35,6 +37,23 @@ export default function FamilyMapPage() {
   const navigate = useNavigate();
   const { currentUser, role } = useAuth();
   const { locations, isLoading, error, reload, shareLocation, stopSharing } = useFamilyLocations();
+  const { family, members, membership, reload: reloadFamily } = useFamilyCore();
+  const invites = useInvites(role === 'adult' ? family?.id : undefined);
+  const childLogins = members.filter((m) => m.role === 'child' && !m.managed);
+  const [switching, setSwitching] = useState(null);
+
+  // Adults decide whether each child's location is shared.
+  const toggleChildSharing = async (child) => {
+    const next = !child.location_sharing;
+    if (!next && !window.confirm(`Turn off location sharing for ${child.display_name}? Their pin is removed from the map.`)) return;
+    setSwitching(child.user_id);
+    const outcome = await invites.setLocationSharing(child.user_id, next);
+    setSwitching(null);
+    if (!outcome.ok) { showToast(outcome.message); return; }
+    showToast(next ? `${child.display_name}'s location will be shared while their app is open` : `Location sharing off for ${child.display_name}`);
+    await reloadFamily();
+    void reload();
+  };
   const [toast, showToast] = useToast();
   const [selectedUserId, setSelectedUserId] = useState(null);
   const [label, setLabel] = useState('');
@@ -221,7 +240,8 @@ export default function FamilyMapPage() {
           )}
         </div>
 
-        {/* Check-in Controls */}
+        {/* Check-in Controls: adults share their own location. */}
+        {role === 'adult' ? (<>
         <div className="playful-card p-4 space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -260,8 +280,7 @@ export default function FamilyMapPage() {
               <span className="material-symbols-outlined text-lg">my_location</span>
               {isUpdating ? 'Locating…' : 'Share My Location'}
             </button>
-            {/* Children can't switch their own location off. */}
-            {myLocation && role === 'adult' && (
+            {myLocation && (
               <button
                 type="button"
                 disabled={isUpdating}
@@ -274,6 +293,44 @@ export default function FamilyMapPage() {
           </div>
           {error && <p className="text-xs font-semibold text-rose-600">{error}</p>}
         </div>
+
+        {/* Adults: each child's location sharing. */}
+        {childLogins.length > 0 && (
+          <div className="playful-card p-4 space-y-3">
+            <h2 className="text-sm font-black text-slate-800">Children's Location Sharing</h2>
+            <p className="text-xs font-semibold text-slate-500">
+              When on, a child's app shares where they are while Family Hub is open on their device. Only adults can change this.
+            </p>
+            <ul className="space-y-2">
+              {childLogins.map((child) => (
+                <li key={child.user_id} className="flex items-center justify-between gap-3">
+                  <span className="text-sm font-bold text-slate-800">{child.display_name}</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={Boolean(child.location_sharing)}
+                    aria-label={`Share ${child.display_name}'s location`}
+                    disabled={switching === child.user_id}
+                    onClick={() => toggleChildSharing(child)}
+                    className={`relative h-7 w-12 rounded-full transition-colors disabled:opacity-60 ${child.location_sharing ? 'bg-emerald-500' : 'bg-slate-300'}`}
+                  >
+                    <span className={`absolute top-0.5 size-6 rounded-full bg-white shadow transition-all ${child.location_sharing ? 'left-[22px]' : 'left-0.5'}`} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        </>) : (
+          <div className="playful-card p-4">
+            <h2 className="text-sm font-black text-slate-800">Your Location</h2>
+            <p className="mt-1 text-xs font-semibold text-slate-500">
+              {membership?.location_sharing
+                ? 'Your adults have turned on location sharing. Family Hub shares where you are while it is open.'
+                : 'Location sharing is off. Your adults decide when it is on.'}
+            </p>
+          </div>
+        )}
 
         {/* Family Members List */}
         <div className="playful-card p-4">

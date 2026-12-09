@@ -124,6 +124,16 @@ export default function useInvites(familyId: string | undefined) {
         return { ok: true };
       },
       // '13_plus' keeps the child's login; 'under_13' turns it into a managed profile with no login.
+      // An adult turns a child's location sharing on or off.
+      setLocationSharing: async (userId: string, enabled: boolean): Promise<LiveResult> => {
+        const { ok, data } = await apiRequest(`/api/family/members/${userId}/location-sharing`, {
+          method: 'POST',
+          body: { enabled },
+          csrfToken,
+        });
+        if (!ok) return failed(data.message ?? 'Could not change location sharing.');
+        return { ok: true };
+      },
       // An adult moves a member with a login between adult and child.
       setMemberRole: async (userId: string, role: 'adult' | 'child'): Promise<LiveResult> => {
         const { ok, data } = await apiRequest(`/api/family/members/${userId}/role`, {

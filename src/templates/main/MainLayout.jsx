@@ -8,6 +8,8 @@ import { adultNavTabs, childNavTabs, paths } from '../../config/routes';
 import useAuth from '../../context/useAuth';
 import FamilyAnnouncements from '../../components/FamilyAnnouncements';
 import useAnnouncements from '../../hooks/useAnnouncements';
+import useAutoLocationShare from '../../hooks/useAutoLocationShare';
+import useFamilyCore from '../../hooks/useFamilyCore';
 
 export default function MainLayout() {
   const { pathname } = useLocation();
@@ -18,6 +20,9 @@ export default function MainLayout() {
   const home = role === 'adult' ? paths.adultDashboard : paths.childDashboard;
   const onHome = pathname === home;
   const announcements = useAnnouncements(Boolean(currentUser));
+  // A child's location is shared by the app itself when an adult has turned it on.
+  const { membership } = useFamilyCore();
+  useAutoLocationShare(role === 'child' && Boolean(membership?.location_sharing));
   // A child stays on Home until every announcement is confirmed.
   const mustConfirm = role === 'child' && announcements.unconfirmed.length > 0;
   const reloadAnnouncements = announcements.reload;
