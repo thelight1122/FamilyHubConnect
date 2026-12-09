@@ -16,7 +16,6 @@ export default function LoginPage() {
   const liveAuthEnabled = apiAuthEnabled;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [selectedRole, setSelectedRole] = useState('adult'); // 'adult' or 'child'
   const [authMessage, setAuthMessage] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -25,7 +24,7 @@ export default function LoginPage() {
     setIsSubmitting(true);
     setAuthMessage(null);
 
-    const result = await login({ email, password, role: selectedRole });
+    const result = await login({ email, password });
     setIsSubmitting(false);
 
     if (!result.ok) {
@@ -51,34 +50,6 @@ export default function LoginPage() {
         {/* glass-card Container */}
         <div className="glass-card rounded-[2.5rem] p-8 shadow-lifted">
           
-          {/* Role Selector Tabs */}
-          <div className="flex gap-3 mb-8 p-1.5 bg-slate-100/50 rounded-2xl">
-            <button
-              type="button"
-              onClick={() => setSelectedRole('adult')}
-              className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-xl font-bold transition-all ${
-                selectedRole === 'adult' 
-                  ? 'bg-white text-primary shadow-sm scale-[1.02]' 
-                  : 'text-slate-400 hover:text-slate-600'
-              }`}
-            >
-              <span className="material-symbols-outlined text-xl">shield_person</span>
-              <span>Adult</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setSelectedRole('child')}
-              className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-xl font-bold transition-all ${
-                selectedRole === 'child' 
-                  ? 'bg-white text-primary shadow-sm scale-[1.02]' 
-                  : 'text-slate-400 hover:text-slate-600'
-              }`}
-            >
-              <span className="material-symbols-outlined text-xl">face</span>
-              <span>Child</span>
-            </button>
-          </div>
-
           <form className="space-y-5" onSubmit={handleSubmit}>
             {notice && (
               <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800" role="status">
@@ -146,7 +117,7 @@ export default function LoginPage() {
               className="w-full bg-primary hover:bg-primary-dark text-white font-black py-5 rounded-2xl shadow-lifted shadow-primary/20 transition-all active:scale-95 flex items-center justify-center gap-2 mt-4"
               type="submit"
             >
-              {isSubmitting ? 'Signing In...' : `Sign In as ${selectedRole === 'adult' ? 'Adult' : 'Child'}`}
+              {isSubmitting ? 'Signing In...' : 'Sign In'}
               <span className="material-symbols-outlined text-lg">arrow_forward</span>
             </button>
           </form>

@@ -9,7 +9,9 @@ import Toast from '../../components/Toast';
 
 export default function MorePage() {
   const navigate = useNavigate();
-  const { logout } = useAuth();
+  const { logout, role } = useAuth();
+  // Adult-only tools stay off a child's grid instead of bouncing them home.
+  const features = moreFeatures.filter((f) => !f.adultOnly || role === 'adult');
   const { family, members } = useFamilyCore();
   const [toast, showToast] = useToast();
 
@@ -57,7 +59,7 @@ export default function MorePage() {
       <div>
         <h2 className="text-xs font-extrabold text-slate-400 uppercase tracking-widest mb-3 px-1">Family Tools</h2>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-          {moreFeatures.map((feature, idx) => (
+          {features.map((feature, idx) => (
             <button
               key={feature.route}
               onClick={() => navigate(feature.route)}

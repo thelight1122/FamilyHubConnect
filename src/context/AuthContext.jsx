@@ -2,8 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import AuthContext from './auth-context';
 import { runtimeConfig } from '../config/runtime';
 
-const getRoleFromUser = (user, fallbackRole = 'adult') =>
-  (user?.family_role ?? user?.user_metadata?.family_role) === 'child' ? 'child' : fallbackRole;
+// The account decides the role, never the sign-in screen: an adult who once
+// signed in as "child" was locked out of adult-only pages (Governance,
+// Transparency). The fallback is only for mock auth, which has no account.
+const getRoleFromUser = (user, fallbackRole = 'adult') => {
+  const stored = user?.family_role ?? user?.user_metadata?.family_role;
+  if (stored === 'child' || stored === 'adult') return stored;
+  return user ? 'adult' : fallbackRole;
+};
 
 const getDisplayName = (role, user) =>
   user?.display_name || user?.user_metadata?.display_name || user?.email || (role === 'adult' ? 'Adult' : 'Child');
@@ -39,7 +45,7 @@ export function AuthProvider({ children }) {
       .then(({ ok, data }) => {
         if (!isMounted) return;
         const user = ok ? (data.user ?? null) : null;
-        const nextRole = getRoleFromUser(user, localStorage.getItem('fhc_user_role') || 'adult');
+        const nextRole = getRoleFromUser(user);
         setCsrfToken(ok ? (data.csrf_token ?? null) : null);
         setSessionUser(user);
         setRole(user ? nextRole : null);
@@ -85,7 +91,7 @@ export function AuthProvider({ children }) {
         if (!ok || !data.user) {
           return { ok: false, message: data.message || 'Invalid email or password.' };
         }
-        const nextRole = getRoleFromUser(data.user, selectedRole);
+        const nextRole = getRoleFromUser(data.user);
         localStorage.setItem('fhc_user_role', nextRole);
         localStorage.removeItem('fhc_logged_in');
         setCsrfToken(data.csrf_token ?? null);
