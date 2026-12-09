@@ -1,11 +1,13 @@
-import { Suspense } from 'react';
-import { useLocation, useNavigate, Outlet } from 'react-router-dom';
+import { Suspense, useEffect } from 'react';
+import { useLocation, useNavigate, Outlet, Navigate } from 'react-router-dom';
 import Avatar3D from '../../components/Avatar3D';
 import BottomNav from '../../components/BottomNav';
 import Icon3D from '../../components/Icon3D';
 import PageLoading from '../../components/PageLoading';
 import { adultNavTabs, childNavTabs, paths } from '../../config/routes';
 import useAuth from '../../context/useAuth';
+import FamilyAnnouncements from '../../components/FamilyAnnouncements';
+import useAnnouncements from '../../hooks/useAnnouncements';
 
 export default function MainLayout() {
   const { pathname } = useLocation();
@@ -13,6 +15,15 @@ export default function MainLayout() {
   const { role, currentUser, logout } = useAuth();
 
   const currentTabs = role === 'adult' ? adultNavTabs : childNavTabs;
+  const home = role === 'adult' ? paths.adultDashboard : paths.childDashboard;
+  const onHome = pathname === home;
+  const announcements = useAnnouncements(Boolean(currentUser));
+  // A child stays on Home until every announcement is confirmed.
+  const mustConfirm = role === 'child' && announcements.unconfirmed.length > 0;
+  const reloadAnnouncements = announcements.reload;
+  useEffect(() => {
+    if (onHome) void reloadAnnouncements();
+  }, [onHome, reloadAnnouncements]);
 
   const handleLogout = async () => {
     await logout();
@@ -100,6 +111,17 @@ export default function MainLayout() {
         style={{ animation: 'page-fade-in 0.25s cubic-bezier(0.16, 1, 0.3, 1)' }}
       >
         <div className="w-full max-w-4xl mx-auto">
+          {mustConfirm && !onHome && <Navigate to={home} replace />}
+          {onHome && announcements.announcements.length > 0 && (
+            <div className="px-4 sm:px-6 pt-6">
+              <FamilyAnnouncements
+                announcements={announcements.announcements}
+                isAdult={role === 'adult'}
+                onConfirm={announcements.confirm}
+                onClear={announcements.clear}
+              />
+            </div>
+          )}
           <Suspense fallback={<PageLoading />}>
             <Outlet />
           </Suspense>

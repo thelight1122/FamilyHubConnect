@@ -268,6 +268,15 @@ function fhc_create_session(PDO $pdo, array $cfg, string $userId): array
     return ['session_id' => $sessionId, 'csrf_token' => $csrfToken];
 }
 
+// The role a person has in their family decides adult or child; the account's
+// own family_role only stands in before they belong to a family. Keeping one
+// source stops an adult showing as a child (or a child promoting themselves).
+const FHC_EFFECTIVE_ROLE_SQL =
+    "COALESCE((SELECT CASE WHEN er.role = 'child' THEN 'child' ELSE 'adult' END
+               FROM fhc_family_members er
+               WHERE er.user_id = u.id AND er.status = 'active'
+               ORDER BY er.joined_at ASC LIMIT 1), u.family_role)";
+
 // A child login that joined before the 13+ rule and no adult has age-checked yet.
 const FHC_AWAITING_AGE_CHECK_SQL =
     "EXISTS (SELECT 1 FROM fhc_family_members ac
@@ -284,7 +293,7 @@ function fhc_current_session(PDO $pdo, array $cfg): ?array
     $tokenHash = hash('sha256', $rawToken);
     $stmt = $pdo->prepare(
         'SELECT s.id AS session_id, s.csrf_token, s.expires_at,
-                u.id, u.email, u.display_name, u.family_role, u.avatar_url
+                u.id, u.email, u.display_name, ' . FHC_EFFECTIVE_ROLE_SQL . ' AS family_role, u.avatar_url
          FROM fhc_sessions s
          INNER JOIN fhc_users u ON u.id = s.user_id
          WHERE s.token_hash = ? AND s.expires_at > UTC_TIMESTAMP()
@@ -426,7 +435,8 @@ if (str_starts_with($path, '/api/auth/')) {
         $byColumn = str_contains($identifier, '@') ? 'email' : 'username';
 
         $stmt = $pdo->prepare(
-            "SELECT id, email, username, password_hash, display_name, family_role, avatar_url FROM fhc_users WHERE $byColumn = ? LIMIT 1"
+            "SELECT u.id, u.email, u.username, u.password_hash, u.display_name, " . FHC_EFFECTIVE_ROLE_SQL . " AS family_role, u.avatar_url
+             FROM fhc_users u WHERE u.$byColumn = ? LIMIT 1"
         );
         $stmt->execute([$identifier]);
         $user = $stmt->fetch();
@@ -528,6 +538,11 @@ if (str_starts_with($path, '/api/auth/')) {
         fhc_require_csrf($session);
         $body = fhc_read_json_body();
         $role = ($body['family_role'] ?? '') === 'child' ? 'child' : 'adult';
+        // Inside a family, the family decides; nobody changes their own role.
+        $member = $pdo->prepare("SELECT role FROM fhc_family_members WHERE user_id = ? AND status = 'active' ORDER BY joined_at ASC LIMIT 1");
+        $member->execute([$session['id']]);
+        $memberRole = $member->fetchColumn();
+        if ($memberRole !== false) $role = $memberRole === 'child' ? 'child' : 'adult';
         $upd = $pdo->prepare('UPDATE fhc_users SET family_role = ? WHERE id = ?');
         $upd->execute([$role, $session['id']]);
         $session['family_role'] = $role;
@@ -1032,6 +1047,117 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
     // An adult settles the age check for a child login made before the 13+ rule:
     // confirm they are 13 or older (keeps the login), or record that they are
     // under 13, which turns the account into a managed profile with no login.
+    // An adult moves a member with a login between adult and child. The owner
+    // and the adult themselves are left alone so a family always keeps an adult.
+    if ($method === 'POST' && preg_match('#^/api/family/members/([a-f0-9]+)/role$#i', $path, $matches)) {
+        fhc_require_csrf($session);
+        $m = $getActiveMembership();
+        if ($m === null || !$isAdultRole((string)$m['role'])) fhc_json(403, ['ok' => false, 'message' => 'Only adults can change a member\'s role.']);
+        $targetUserId = $matches[1];
+        $body = fhc_read_json_body();
+        $newRole = (string)($body['role'] ?? '');
+        if ($newRole !== 'adult' && $newRole !== 'child') fhc_json(400, ['ok' => false, 'message' => 'Choose adult or child.']);
+        if ($targetUserId === $userId) fhc_json(400, ['ok' => false, 'message' => 'Ask another adult to change your own role.']);
+        $find = $pdo->prepare("SELECT role, managed FROM fhc_family_members WHERE family_id = ? AND user_id = ? AND status = 'active'");
+        $find->execute([$m['family_id'], $targetUserId]);
+        $target = $find->fetch();
+        if (!$target) fhc_json(404, ['ok' => false, 'message' => 'Member not found in this family.']);
+        if ($target['role'] === 'owner') fhc_json(400, ['ok' => false, 'message' => 'The family\'s creator is always an adult.']);
+        if ((int)$target['managed'] === 1) fhc_json(400, ['ok' => false, 'message' => 'A child profile without a login stays a child.']);
+        if ($newRole === 'child' && ($body['confirmed13'] ?? false) !== true) {
+            fhc_json(400, ['ok' => false, 'message' => 'Confirm this person is 13 or older before giving them a child login.']);
+        }
+        $pdo->beginTransaction();
+        try {
+            if ($newRole === 'child') {
+                $pdo->prepare(
+                    "UPDATE fhc_family_members SET role = 'child', age_confirmed_13_plus = 1, age_confirmed_at = UTC_TIMESTAMP(), age_confirmed_by_user_id = ?
+                     WHERE family_id = ? AND user_id = ?"
+                )->execute([$userId, $m['family_id'], $targetUserId]);
+            } else {
+                $pdo->prepare("UPDATE fhc_family_members SET role = 'adult' WHERE family_id = ? AND user_id = ?")
+                    ->execute([$m['family_id'], $targetUserId]);
+            }
+            $pdo->prepare('UPDATE fhc_users SET family_role = ? WHERE id = ?')->execute([$newRole, $targetUserId]);
+            $pdo->commit();
+        } catch (Throwable) {
+            $pdo->rollBack();
+            fhc_json(500, ['ok' => false, 'message' => 'Could not change the role.']);
+        }
+        fhc_json(200, ['ok' => true, 'role' => $newRole]);
+    }
+
+    // --- Family Announcements. Adults post from Team Chat; every member sees
+    // them on Home until an adult clears them; a child must confirm each one.
+    if ($method === 'GET' && $path === '/api/family/announcements') {
+        $m = $getActiveMembership();
+        if ($m === null) fhc_json(200, ['ok' => true, 'announcements' => []]);
+        $isAdult = $isAdultRole((string)$m['role']);
+        $stmt = $pdo->prepare(
+            'SELECT a.id, a.body, a.created_at, a.author_user_id, au.display_name AS author_name,
+                    EXISTS (SELECT 1 FROM fhc_family_announcement_acks k WHERE k.announcement_id = a.id AND k.user_id = ?) AS acked_by_me
+             FROM fhc_family_announcements a
+             LEFT JOIN fhc_family_members au ON au.family_id = a.family_id AND au.user_id = a.author_user_id
+             WHERE a.family_id = ? AND a.cleared_at IS NULL
+             ORDER BY a.created_at DESC'
+        );
+        $stmt->execute([$userId, $m['family_id']]);
+        $rows = [];
+        foreach ($stmt->fetchAll() as $r) {
+            $row = [
+                'id' => $r['id'], 'body' => $r['body'], 'created_at' => $r['created_at'],
+                'author_name' => $r['author_name'] ?? 'An adult', 'acked_by_me' => (bool)$r['acked_by_me'],
+            ];
+            if ($isAdult) {
+                // Adults see which children have confirmed.
+                $acks = $pdo->prepare(
+                    "SELECT fm.user_id, fm.display_name, k.acked_at
+                     FROM fhc_family_members fm
+                     LEFT JOIN fhc_family_announcement_acks k ON k.announcement_id = ? AND k.user_id = fm.user_id
+                     WHERE fm.family_id = ? AND fm.status = 'active' AND fm.role = 'child' AND fm.managed = 0
+                     ORDER BY fm.display_name"
+                );
+                $acks->execute([$r['id'], $m['family_id']]);
+                $row['children'] = array_map(fn($c) => [
+                    'user_id' => $c['user_id'], 'display_name' => $c['display_name'], 'acked_at' => $c['acked_at'],
+                ], $acks->fetchAll());
+            }
+            $rows[] = $row;
+        }
+        fhc_json(200, ['ok' => true, 'announcements' => $rows]);
+    }
+
+    if ($method === 'POST' && $path === '/api/family/announcements') {
+        fhc_require_csrf($session);
+        $m = $getActiveMembership();
+        if ($m === null || !$isAdultRole((string)$m['role'])) fhc_json(403, ['ok' => false, 'message' => 'Only adults can send a family announcement.']);
+        $text = trim((string)(fhc_read_json_body()['body'] ?? ''));
+        if ($text === '') fhc_json(400, ['ok' => false, 'message' => 'Write the announcement first.']);
+        if (mb_strlen($text) > 1000) fhc_json(400, ['ok' => false, 'message' => 'Keep an announcement under 1,000 characters.']);
+        $id = bin2hex(random_bytes(16));
+        $pdo->prepare('INSERT INTO fhc_family_announcements (id, family_id, author_user_id, body) VALUES (?, ?, ?, ?)')
+            ->execute([$id, $m['family_id'], $userId, $text]);
+        fhc_json(200, ['ok' => true, 'id' => $id]);
+    }
+
+    if ($method === 'POST' && preg_match('#^/api/family/announcements/([a-f0-9]+)/(ack|clear)$#i', $path, $matches)) {
+        fhc_require_csrf($session);
+        $m = $getActiveMembership();
+        if ($m === null) fhc_json(404, ['ok' => false, 'message' => 'Announcement not found.']);
+        $find = $pdo->prepare('SELECT id FROM fhc_family_announcements WHERE id = ? AND family_id = ? AND cleared_at IS NULL');
+        $find->execute([$matches[1], $m['family_id']]);
+        if (!$find->fetchColumn()) fhc_json(404, ['ok' => false, 'message' => 'Announcement not found.']);
+        if ($matches[2] === 'ack') {
+            $pdo->prepare('INSERT IGNORE INTO fhc_family_announcement_acks (announcement_id, user_id) VALUES (?, ?)')
+                ->execute([$matches[1], $userId]);
+            fhc_json(200, ['ok' => true]);
+        }
+        if (!$isAdultRole((string)$m['role'])) fhc_json(403, ['ok' => false, 'message' => 'Only adults can clear an announcement.']);
+        $pdo->prepare('UPDATE fhc_family_announcements SET cleared_at = UTC_TIMESTAMP(), cleared_by_user_id = ? WHERE id = ?')
+            ->execute([$userId, $matches[1]]);
+        fhc_json(200, ['ok' => true]);
+    }
+
     if ($method === 'POST' && preg_match('#^/api/family/members/([a-f0-9]+)/age$#i', $path, $matches)) {
         fhc_require_csrf($session);
         $m = $getActiveMembership();

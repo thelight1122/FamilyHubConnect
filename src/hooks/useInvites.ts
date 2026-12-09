@@ -124,6 +124,16 @@ export default function useInvites(familyId: string | undefined) {
         return { ok: true };
       },
       // '13_plus' keeps the child's login; 'under_13' turns it into a managed profile with no login.
+      // An adult moves a member with a login between adult and child.
+      setMemberRole: async (userId: string, role: 'adult' | 'child'): Promise<LiveResult> => {
+        const { ok, data } = await apiRequest(`/api/family/members/${userId}/role`, {
+          method: 'POST',
+          body: role === 'child' ? { role, confirmed13: true } : { role },
+          csrfToken,
+        });
+        if (!ok) return failed(data.message ?? 'Could not change the role.');
+        return { ok: true };
+      },
       settleChildAge: async (userId: string, decision: '13_plus' | 'under_13'): Promise<LiveResult> => {
         const { ok, data } = await apiRequest(`/api/family/members/${userId}/age`, {
           method: 'POST',

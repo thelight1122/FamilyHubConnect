@@ -214,6 +214,18 @@ export default function FamilyMembersPage() {
     if (outcome.ok) reload();
   };
 
+  // Fixes an account shown as the wrong role. A child login needs the 13+ confirmation.
+  const changeRole = async (member) => {
+    const next = member.role === 'adult' ? 'child' : 'adult';
+    const question = next === 'adult'
+      ? `Make ${member.display_name} an adult? They will see and manage everything adults can.`
+      : `Make ${member.display_name} a child? Confirm they are 13 or older; they keep their login but lose adult tools.`;
+    if (!window.confirm(question)) return;
+    const outcome = await invites.setMemberRole(member.user_id, next);
+    showToast(outcome.ok ? `${member.display_name} is now ${next === 'adult' ? 'an adult' : 'a child'}` : outcome.message);
+    if (outcome.ok) reload();
+  };
+
   // A child login made before the 13+ rule stays paused until an adult decides.
   const settleAge = async (member, decision) => {
     if (
@@ -319,6 +331,11 @@ export default function FamilyMembersPage() {
                         )}
                         {canOpen && (
                           <span className="material-symbols-outlined text-slate-400" aria-hidden="true">{isOpen ? 'expand_less' : 'chevron_right'}</span>
+                        )}
+                        {isAdult && member.user_id !== currentUser?.id && !member.managed && (
+                          <button onClick={() => changeRole(member)} className="rounded-lg px-2 py-1 text-xs font-bold text-primary hover:bg-primary/5">
+                            {member.role === 'adult' ? 'Make child' : 'Make adult'}
+                          </button>
                         )}
                         {isAdult && member.user_id !== currentUser?.id && (
                           <button onClick={() => remove(member)} className="rounded-lg px-2 py-1 text-xs font-bold text-rose-600 hover:bg-rose-50">

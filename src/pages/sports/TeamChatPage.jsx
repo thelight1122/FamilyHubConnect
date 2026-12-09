@@ -10,6 +10,7 @@ import useSports from '../../hooks/useSports';
 import { useMediaLinks } from '../../hooks/useSignedUrls';
 import useAuth from '../../context/useAuth';
 import { FAMILY_NOT_READY } from '../../hooks/liveResult';
+import AnnouncementComposer from '../../components/AnnouncementComposer';
 
 export default function TeamChatPage() {
   const [message, setMessage] = useState('');
@@ -33,7 +34,8 @@ export default function TeamChatPage() {
   const nameOf = (userId) => members.find((m) => m.user_id === userId)?.display_name ?? 'Family member';
   const live = sports.live && Boolean(team);
   // Prototype mode (no live project) keeps messages on this screen only.
-  const prototype = !useAuth().apiAuthEnabled;
+  const { apiAuthEnabled, role } = useAuth();
+  const prototype = !apiAuthEnabled;
   const nextEvent = sports.events.find((e) => e.team_id === team?.id);
 
   const messages = !prototype
@@ -112,6 +114,9 @@ export default function TeamChatPage() {
 
       {/* Chat Container */}
       <main className="flex-1 overflow-y-auto p-4 space-y-6">
+        {role === 'adult' && !prototype && (
+          <AnnouncementComposer onSent={() => showToast('Announcement sent. It is on everyone\'s Home until you clear it.')} />
+        )}
         {/* Announcement Card: the team's next event */}
         <div className="flex flex-col gap-3 rounded-xl border border-primary/20 bg-primary/5 p-4 relative overflow-hidden">
           <div className="flex items-center gap-2 text-primary">
