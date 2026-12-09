@@ -585,7 +585,7 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
 
     $getActiveMembership = static function () use ($pdo, $userId): ?array {
         $stmt = $pdo->prepare(
-            "SELECT m.family_id, m.role, m.display_name, m.joined_at,
+            "SELECT m.family_id, m.role, m.display_name, m.joined_at, m.location_sharing,
                     f.id AS f_id, f.name AS f_name, f.created_by_user_id AS f_created_by, f.created_at AS f_created_at
              FROM fhc_family_members m
              INNER JOIN fhc_families f ON f.id = m.family_id
@@ -624,11 +624,13 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
             'family_id' => $familyId,
             'role' => $m['role'] === 'child' ? 'child' : 'adult',
             'display_name' => $m['display_name'],
+            // For a child: whether an adult has switched their location sharing on.
+            'location_sharing' => (bool)$m['location_sharing'],
             'families' => $family,
         ];
 
         $membersStmt = $pdo->prepare(
-            "SELECT m.family_id, m.user_id, m.role, m.display_name, m.managed, m.age_confirmed_13_plus, m.joined_at AS created_at, u.avatar_url,
+            "SELECT m.family_id, m.user_id, m.role, m.display_name, m.managed, m.age_confirmed_13_plus, m.location_sharing, m.joined_at AS created_at, u.avatar_url,
                     u.username, u.email
              FROM fhc_family_members m
              INNER JOIN fhc_users u ON u.id = m.user_id
@@ -645,6 +647,7 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
             }
             $r['role'] = $isChild ? 'child' : 'adult';
             $r['managed'] = (bool)$r['managed'];
+            $r['location_sharing'] = (bool)$r['location_sharing'];
             // Only a child with their own login can be waiting for an age check.
             $r['needs_age_check'] = $r['role'] === 'child' && !$r['managed'] && (int)$r['age_confirmed_13_plus'] === 0;
             unset($r['age_confirmed_13_plus']);
@@ -1049,6 +1052,25 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
     // under 13, which turns the account into a managed profile with no login.
     // An adult moves a member with a login between adult and child. The owner
     // and the adult themselves are left alone so a family always keeps an adult.
+    // An adult switches a child's location sharing on or off. Off also removes
+    // the child's last shared location from the map.
+    if ($method === 'POST' && preg_match('#^/api/family/members/([a-f0-9]+)/location-sharing$#i', $path, $matches)) {
+        fhc_require_csrf($session);
+        $m = $getActiveMembership();
+        if ($m === null || !$isAdultRole((string)$m['role'])) fhc_json(403, ['ok' => false, 'message' => 'Only adults can change location sharing.']);
+        $enabled = (fhc_read_json_body()['enabled'] ?? null);
+        if (!is_bool($enabled)) fhc_json(400, ['ok' => false, 'message' => 'Say whether sharing is on or off.']);
+        $find = $pdo->prepare("SELECT 1 FROM fhc_family_members WHERE family_id = ? AND user_id = ? AND role = 'child' AND managed = 0 AND status = 'active'");
+        $find->execute([$m['family_id'], $matches[1]]);
+        if (!$find->fetchColumn()) fhc_json(404, ['ok' => false, 'message' => 'Child with a login not found in this family.']);
+        $pdo->prepare('UPDATE fhc_family_members SET location_sharing = ? WHERE family_id = ? AND user_id = ?')
+            ->execute([$enabled ? 1 : 0, $m['family_id'], $matches[1]]);
+        if (!$enabled) {
+            $pdo->prepare('DELETE FROM fhc_family_locations WHERE family_id = ? AND user_id = ?')->execute([$m['family_id'], $matches[1]]);
+        }
+        fhc_json(200, ['ok' => true, 'enabled' => $enabled]);
+    }
+
     if ($method === 'POST' && preg_match('#^/api/family/members/([a-f0-9]+)/role$#i', $path, $matches)) {
         fhc_require_csrf($session);
         $m = $getActiveMembership();
@@ -1285,6 +1307,10 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
         fhc_require_csrf($session);
         $m = $getActiveMembership();
         if ($m === null) fhc_json(400, ['ok' => false, 'message' => 'Create or join a family first.']);
+        // A child's location is shared only when an adult has switched it on.
+        if (!$isAdultRole((string)$m['role']) && !(int)$m['location_sharing']) {
+            fhc_json(403, ['ok' => false, 'message' => 'An adult has not turned on location sharing for you.']);
+        }
         $body = fhc_read_json_body();
         $lat = isset($body['latitude']) ? (float)$body['latitude'] : null;
         $lng = isset($body['longitude']) ? (float)$body['longitude'] : null;

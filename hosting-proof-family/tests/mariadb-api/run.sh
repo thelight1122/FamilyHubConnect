@@ -28,7 +28,7 @@ export MAIL_LOG="$WORK/mail.log"
 PHP_PID=""
 
 # Schema files in production order. child_age_check.sh applies child_age_check itself.
-BASE_SQL=(auth_and_core chores_rewards_invites family_modules locations allowance_ledger managed_child_profiles child_usernames)
+BASE_SQL=(auth_and_core chores_rewards_invites family_modules locations allowance_ledger managed_child_profiles child_usernames location_sharing_control)
 ALL_SQL=("${BASE_SQL[@]}" child_age_check family_bank accountability creator_studio media_attachments password_reset loan_repayments family_announcements family_calendar)
 
 cleanup() {

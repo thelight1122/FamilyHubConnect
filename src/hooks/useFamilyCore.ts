@@ -11,6 +11,8 @@ type Member = {
   display_name: string;
   created_at: string;
   managed: boolean;
+  // Children: whether an adult has turned their location sharing on.
+  location_sharing?: boolean;
   avatar_url?: string;
   // A child login from before the 13+ rule that no adult has age-checked yet.
   needs_age_check?: boolean;
@@ -18,7 +20,7 @@ type Member = {
   username?: string | null;
   email?: string | null;
 };
-type Membership = { family_id: string; role: string; display_name: string; families: Family | null };
+type Membership = { family_id: string; role: string; display_name: string; location_sharing?: boolean; families: Family | null };
 type Chore = {
   id: string;
   family_id: string;
