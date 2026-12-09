@@ -107,7 +107,13 @@ verify b1 tok_ownerB
 check "F10 a launch from another family is refused" owner_mismatch "$(jget error)"
 check "F10 nothing recorded" "" "$(row tok_ownerB family_id)"
 verify b1 tok_unknown
-check "a token Google doesn't know is refused" purchase_not_found "$(jget error)"
+check "F07 a token Google doesn't know (e.g. another package) is refused" purchase_not_found "$(jget error)"
+gsub tok_zero ACTIVE "$FUTURE" 0 "$REF_B" premium_monthly monthly "" 0
+verify b1 tok_zero
+check "F09b a purchase with no line items is refused" unexpected_product_cardinality "$(jget error)"
+gsub tok_mis ACTIVE "$FUTURE" 0 "$REF_B" premium_yearly yearly
+verify b1 tok_mis
+check "F32 Google's product must match what was launched" launch_mismatch "$(jget error)"
 req b1 POST /api/family/billing/play/verify '{"purchaseToken":"bad token/../x"}'
 check "a malformed token is refused" invalid_token "$(jget error)"
 launch a1
@@ -148,7 +154,8 @@ check "F14/F19 state comes from asking Google (grace keeps access)" SUBSCRIPTION
 req a1 GET /api/family/billing
 check "F19 still subscribed in grace" true "$(jget entitled)"
 rtdn m2 tok_unknown_rtdn
-check "F15 a push for an unknown token is ignored" ignored "$(jget status)"
+check "F15 a push for an unknown token decides no owner" unbound "$(jget status)"
+check "F15 nothing recorded for it" "" "$(row tok_unknown_rtdn family_id)"
 gsub tok_1 ON_HOLD "$LATER" 1 "$REF_A"
 rtdn m3 tok_1
 req a1 GET /api/family/billing
@@ -165,6 +172,13 @@ check "F22/F23 expired or revoked ends access" false "$(jget entitled)"
 echo "Plan change (linked token)"
 gsub tok_1 ACTIVE "$FUTURE" 1 "$REF_A"
 verify a1 tok_1
+req a1 POST /api/family/billing/play/launch '{"productId":"premium_yearly","basePlanId":"yearly"}'
+check "F25 a plan change without saying so is refused" already_entitled "$(jget error)"
+req a1 POST /api/family/billing/play/launch '{"productId":"premium_monthly","basePlanId":"monthly","change":true}'
+check "F38 a 'change' to the same plan is refused" already_entitled "$(jget error)"
+req a1 POST /api/family/billing/play/launch '{"productId":"premium_yearly","basePlanId":"yearly","change":true}'
+check "F38 a Play plan change gets its own launch" 200 "$STATUS"
+REF_A=$(jget launchRef)
 gsub tok_9 ACTIVE "$LATER" 0 "$REF_A" premium_yearly yearly tok_1
 verify a1 tok_9
 check "F17 the new plan is granted" granted "$(jget status)"
@@ -200,6 +214,68 @@ gsub tok_20 ACTIVE "$FUTURE" 0 "$REF_A2"
 verify a2 tok_20
 check "F29 granted to the family" granted "$(jget status)"
 check "F29 purchaser is the new adult" "$(uid bill.a2@test.local)" "$(row tok_20 purchaser_user_id)"
+
+echo "Late completion and restore (launch expired)"
+sql "update fhc_play_purchases set superseded=1 where family_id='$FAM_B'"  # start family B over
+launch b1
+REF_B2=$(jget launchRef)
+sql "update fhc_billing_launches set expires_at = '2020-01-01 00:00:00' where ref = '$REF_B2'"
+gsub tok_late PENDING "$FUTURE" 0 "$REF_B2"
+verify b1 tok_late
+check "F33 a PENDING purchase binds even after the launch expired" pending "$(jget status)"
+check "F33 bound to family B" "$FAM_B" "$(row tok_late family_id)"
+gsub tok_late ACTIVE "$FUTURE" 0 "$REF_B2"
+rtdn m_late tok_late
+check "F33 it completes later through a notification" done "$(jget status)"
+req b1 GET /api/family/billing
+check "F33 and the family is subscribed" true "$(jget entitled)"
+check "F33 acknowledged once completed" 1 "$(row tok_late acknowledged)"
+verify b1 tok_late
+check "F34 restore after launch expiry keeps access" granted "$(jget status)"
+
+echo "Notification before the app verifies (race)"
+REF_A3=$(sql "select ref from fhc_billing_launches where family_id='$FAM_A' order by created_at desc limit 1")
+gsub tok_race ACTIVE "$FUTURE" 0 "$REF_A3"
+sql "update fhc_play_purchases set superseded=1 where family_id='$FAM_A'"
+rtdn m_race tok_race
+check "F35 the early notification waits unbound" unbound "$(jget status)"
+verify a2 tok_race
+check "F35 the app's verify binds it" granted "$(jget status)"
+curl -s -o "$TMPBODY" -X POST "$BASE/api/billing/play/reconcile" -H "X-Reconcile-Key: $RECONCILE_KEY" >/dev/null
+check "F35 reconciliation then completes the waiting notification" done "$(sql "select status from fhc_billing_rtdn_inbox where message_id='m_race'")"
+
+echo "Durable notifications"
+sql "insert into fhc_billing_rtdn_inbox (message_id, token_hash, purchase_token) values ('m_crash', sha2('tok_late',256), 'tok_late')"
+gsub tok_late CANCELED "$LATER" 1 "$REF_B2"
+curl -s -o "$TMPBODY" -X POST "$BASE/api/billing/play/reconcile" -H "X-Reconcile-Key: $RECONCILE_KEY" >/dev/null
+check "F36 a stored but unprocessed notification (crash) is retried" done "$(sql "select status from fhc_billing_rtdn_inbox where message_id='m_crash'")"
+check "F36 and its update applied" SUBSCRIPTION_STATE_CANCELED "$(row tok_late state)"
+LOCK="fhc_play_$(printf %s tok_late | sha256sum | cut -c1-40)"
+docker exec "$CONTAINER" mariadb -uroot -prootpw -e "SELECT GET_LOCK('$LOCK', 0), SLEEP(5)" >/dev/null &
+HOLD=$!
+sleep 1
+gsub tok_late ACTIVE "$LATER" 1 "$REF_B2"
+rtdn m_busy tok_late
+check "F37 a notification for a token being checked is accepted" 200 "$STATUS"
+check "F37 and left pending, not applied out of order" pending "$(jget status)"
+check "F37 state unchanged meanwhile" SUBSCRIPTION_STATE_CANCELED "$(row tok_late state)"
+verify b1 tok_late
+check "F37 a verify for that token at the same time is told to retry" busy_retry "$(jget error)"
+wait $HOLD
+curl -s -o "$TMPBODY" -X POST "$BASE/api/billing/play/reconcile" -H "X-Reconcile-Key: $RECONCILE_KEY" >/dev/null
+check "F37 after the lock clears, reconciliation applies the latest state" SUBSCRIPTION_STATE_ACTIVE "$(row tok_late state)"
+rtdn m_busy tok_late
+check "F37 the retried message is then a duplicate" duplicate "$(jget status)"
+
+echo "Rate limits"
+B1=$(uid bill.b1@test.local)
+for _ in $(seq 1 30); do sql "insert into fhc_billing_attempts (user_id, kind, at) values ('$B1', 'verify', utc_timestamp())"; done
+verify b1 tok_late
+check "too many verify calls are slowed down" 429 "$STATUS"
+for _ in $(seq 1 10); do sql "insert into fhc_billing_attempts (user_id, kind, at) values ('$B1', 'launch', utc_timestamp())"; done
+sql "update fhc_play_purchases set superseded=1 where family_id='$FAM_B'"
+launch b1
+check "too many launches are slowed down" 429 "$STATUS"
 
 echo "Leaks"
 check "tokens are stored hashed as the key" 64 "$(sql "select length(token_hash) from fhc_play_purchases where token_hash=sha2('tok_20',256)")"

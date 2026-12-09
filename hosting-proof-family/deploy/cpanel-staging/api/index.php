@@ -405,10 +405,26 @@ function fhc_billing_entitlement(PDO $pdo, string $familyId): array
     return ['entitled' => $grants !== [], 'until' => $grants[0]['until'] ?? null, 'grants' => $grants];
 }
 
-// Checks one purchase token with Google and records the result. $principal is
+// Checks one purchase token with Google and records the result, one check per
+// token at a time (a named database lock), so a slow, stale answer can never
+// overwrite a newer one. Busy -> retryable 503; reconciliation retries later.
+function fhc_play_apply(PDO $pdo, array $play, string $token, ?array $principal): array
+{
+    $lock = 'fhc_play_' . substr(hash('sha256', $token), 0, 40);
+    $get = $pdo->prepare('SELECT GET_LOCK(?, ?)');
+    $get->execute([$lock, (int)($play['lock_wait_sec'] ?? 5)]);
+    if ((int)$get->fetchColumn() !== 1) return ['ok' => false, 'http' => 503, 'error' => 'busy_retry'];
+    try {
+        return fhc_play_apply_locked($pdo, $play, $token, $principal);
+    } finally {
+        $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$lock]);
+    }
+}
+
+// Checks one purchase token with Google and records the result (caller holds the lock). $principal is
 // ['family_id', 'user_id'] when a signed-in person asks; null for notifications
 // and reconciliation, which only refresh tokens already on record.
-function fhc_play_apply(PDO $pdo, array $play, string $token, ?array $principal): array
+function fhc_play_apply_locked(PDO $pdo, array $play, string $token, ?array $principal): array
 {
     $hash = hash('sha256', $token);
     $find = $pdo->prepare('SELECT * FROM fhc_play_purchases WHERE token_hash = ?');
@@ -435,12 +451,20 @@ function fhc_play_apply(PDO $pdo, array $play, string $token, ?array $principal)
     $purchaser = $row['purchaser_user_id'] ?? null;
     $launchRef = $row['launch_ref'] ?? null;
     if ($row === null) {
-        // A new token must come from a launch this family started.
+        // A new token must come from a launch this family started. The launch's
+        // 30-minute expiry only limits starting a purchase: a PENDING purchase that
+        // completes later, or a restore, still verifies against it. The product,
+        // base plan and offer Google reports must be the ones launched.
         $ref = (string)($g['externalAccountIdentifiers']['obfuscatedExternalAccountId'] ?? '');
-        $l = $pdo->prepare('SELECT family_id, user_id FROM fhc_billing_launches WHERE ref = ?');
+        $l = $pdo->prepare('SELECT family_id, user_id, product_id, base_plan_id, offer_id FROM fhc_billing_launches WHERE ref = ?');
         $l->execute([$ref]);
         $launch = $l->fetch();
         if (!$launch || $launch['family_id'] !== $principal['family_id']) return ['ok' => false, 'http' => 403, 'error' => 'owner_mismatch'];
+        $offer = $items[0]['offerDetails']['offerId'] ?? null;
+        if ($launch['product_id'] !== $productId || $launch['base_plan_id'] !== $basePlan
+            || ($launch['offer_id'] !== null && $launch['offer_id'] !== $offer)) {
+            return ['ok' => false, 'http' => 400, 'error' => 'launch_mismatch'];
+        }
         [$familyId, $purchaser, $launchRef] = [$launch['family_id'], $launch['user_id'], $ref];
     }
     $linkedHash = null;
@@ -490,6 +514,35 @@ function fhc_authorization_header(): string
     $all = function_exists('getallheaders') ? (getallheaders() ?: []) : [];
     foreach ($all as $name => $value) if (strcasecmp((string)$name, 'Authorization') === 0) return (string)$value;
     return '';
+}
+
+// Allows at most $max billing calls of one kind per person per 10 minutes.
+function fhc_billing_rate_ok(PDO $pdo, string $userId, string $kind, int $max): bool
+{
+    $since = gmdate('Y-m-d H:i:s', time() - 600);
+    $pdo->prepare('DELETE FROM fhc_billing_attempts WHERE at < ?')->execute([gmdate('Y-m-d H:i:s', time() - 3600)]);
+    $n = $pdo->prepare('SELECT COUNT(*) FROM fhc_billing_attempts WHERE user_id = ? AND kind = ? AND at >= ?');
+    $n->execute([$userId, $kind, $since]);
+    if ((int)$n->fetchColumn() >= $max) return false;
+    $pdo->prepare('INSERT INTO fhc_billing_attempts (user_id, kind, at) VALUES (?, ?, ?)')->execute([$userId, $kind, gmdate('Y-m-d H:i:s')]);
+    return true;
+}
+
+// Processes one stored Google notification. Unknown tokens stay 'unbound' (a
+// notification never decides an owner); they are retried for 7 days in case the
+// app's own verify or restore binds the token meanwhile.
+function fhc_play_process_inbox(PDO $pdo, array $play, array $msg): string
+{
+    $find = $pdo->prepare('SELECT 1 FROM fhc_play_purchases WHERE token_hash = ?');
+    $find->execute([$msg['token_hash']]);
+    if ($find->fetchColumn() === false) {
+        $status = strtotime((string)$msg['received_at'] . ' UTC') < time() - 7 * 86400 ? 'failed' : 'unbound';
+    } else {
+        $r = fhc_play_apply($pdo, $play, (string)$msg['purchase_token'], null);
+        $status = $r['ok'] ? 'done' : ((int)$msg['attempts'] + 1 >= 20 ? 'failed' : 'pending');
+    }
+    $pdo->prepare('UPDATE fhc_billing_rtdn_inbox SET status = ?, attempts = attempts + 1 WHERE message_id = ?')->execute([$status, $msg['message_id']]);
+    return $status;
 }
 
 // Verifies a Google-signed OIDC token on a Pub/Sub push (Real-time Developer Notifications).
@@ -894,8 +947,20 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
             if (!is_array($allowed) || !in_array($basePlan, $allowed, true) || ($offerId !== null && !preg_match('/^[a-z0-9][a-z0-9-]{0,62}$/', $offerId))) {
                 fhc_json(400, ['ok' => false, 'error' => 'product_not_allowed']);
             }
-            if (fhc_billing_entitlement($pdo, (string)$m['family_id'])['entitled']) {
-                fhc_json(409, ['ok' => false, 'error' => 'already_entitled', 'message' => 'Your family already has a subscription.']);
+            if (!fhc_billing_rate_ok($pdo, $userId, 'launch', 10)) fhc_json(429, ['ok' => false, 'error' => 'rate_limited']);
+            // v0.1: a NEW purchase is refused while any provider already grants access
+            // (no double paying). Existing access stays valid; switching providers
+            // before it ends is deferred. Verify, restore and reconcile still run.
+            // A Play plan change (e.g. monthly to yearly) has its own path: allowed only
+            // when every current grant is Play and the plan differs; Google then links
+            // the new token to the old one.
+            $ent = fhc_billing_entitlement($pdo, (string)$m['family_id']);
+            if ($ent['entitled']) {
+                $playOnly = array_filter($ent['grants'], static fn(array $g): bool => $g['provider'] !== 'play') === [];
+                $samePlan = array_filter($ent['grants'], static fn(array $g): bool => $g['product_id'] === $productId) !== [];
+                if (empty($b['change']) || !$playOnly || $samePlan) {
+                    fhc_json(409, ['ok' => false, 'error' => 'already_entitled', 'message' => 'Your family already has a subscription.']);
+                }
             }
             $ref = bin2hex(random_bytes(16));
             $pdo->prepare('INSERT INTO fhc_billing_launches (ref, family_id, user_id, product_id, base_plan_id, offer_id, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
@@ -905,6 +970,7 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
         if ($method === 'POST' && $path === '/api/family/billing/play/verify') {
             fhc_require_csrf($session);
             if ($play === null) fhc_json(503, ['ok' => false, 'error' => 'billing_unavailable']);
+            if (!fhc_billing_rate_ok($pdo, $userId, 'verify', 30)) fhc_json(429, ['ok' => false, 'error' => 'rate_limited']);
             $b = fhc_read_json_body();
             $token = (string)($b['purchaseToken'] ?? '');
             if (!preg_match('/^[A-Za-z0-9._-]{1,4096}$/', $token)) fhc_json(400, ['ok' => false, 'error' => 'invalid_token']);
@@ -3145,26 +3211,42 @@ if (str_starts_with($path, '/api/billing/play/')) {
         $msg = json_decode($raw, true)['message'] ?? null;
         $messageId = (string)($msg['messageId'] ?? ($msg['message_id'] ?? ''));
         if ($messageId === '' || strlen($messageId) > 128) fhc_json(400, ['ok' => false, 'error' => 'bad_message']);
-        $seen = $pdo->prepare('INSERT IGNORE INTO fhc_billing_rtdn_seen (message_id) VALUES (?)');
-        $seen->execute([$messageId]);
-        if ($seen->rowCount() === 0) fhc_json(200, ['ok' => true, 'status' => 'duplicate']);
         $data = json_decode((string)base64_decode((string)($msg['data'] ?? ''), true), true);
         $token = (string)($data['subscriptionNotification']['purchaseToken'] ?? '');
-        if (($data['packageName'] ?? $play['package']) !== $play['package'] || $token === '') fhc_json(200, ['ok' => true, 'status' => 'ignored']);
+        if (($data['packageName'] ?? $play['package']) !== $play['package'] || !preg_match('/^[A-Za-z0-9._-]{1,4096}$/', $token)) {
+            fhc_json(200, ['ok' => true, 'status' => 'ignored']); // test pings and other notification kinds
+        }
+        // Store it durably before saying yes to Google. If this insert fails, Google
+        // gets an error and sends it again; if processing below fails, the stored
+        // row is retried by reconciliation.
+        $ins = $pdo->prepare('INSERT IGNORE INTO fhc_billing_rtdn_inbox (message_id, token_hash, purchase_token) VALUES (?, ?, ?)');
+        $ins->execute([$messageId, hash('sha256', $token), $token]);
+        $q = $pdo->prepare('SELECT * FROM fhc_billing_rtdn_inbox WHERE message_id = ?');
+        $q->execute([$messageId]);
+        $row = $q->fetch();
+        if ($ins->rowCount() === 0 && in_array($row['status'], ['done', 'failed'], true)) fhc_json(200, ['ok' => true, 'status' => 'duplicate']);
         // The notification only says something changed: ask Google for the current state.
-        $r = fhc_play_apply($pdo, $play, $token, null);
-        fhc_json(200, ['ok' => true, 'status' => $r['status'] ?? ($r['error'] ?? 'error')]);
+        fhc_json(200, ['ok' => true, 'status' => fhc_play_process_inbox($pdo, $play, $row)]);
     }
     if ($method === 'POST' && $path === '/api/billing/play/reconcile') {
         $key = (string)($play['reconcile_key'] ?? '');
         if (strlen($key) < 32 || !hash_equals($key, (string)($_SERVER['HTTP_X_RECONCILE_KEY'] ?? ''))) fhc_json(401, ['ok' => false, 'error' => 'unauthorized']);
-        $rows = $pdo->prepare('SELECT purchase_token FROM fhc_play_purchases WHERE superseded = 0 AND (acknowledged = 0 OR expiry_at IS NULL OR expiry_at > ?) LIMIT 500');
-        $rows->execute([gmdate('Y-m-d H:i:s', time() - 86400)]);
+        // 1. Stored notifications not yet handled (crash, busy, Google down, not yet bound).
+        $inbox = $pdo->query("SELECT * FROM fhc_billing_rtdn_inbox WHERE status IN ('pending', 'unbound') ORDER BY received_at LIMIT 200")->fetchAll();
+        $msgs = ['done' => 0, 'pending' => 0, 'unbound' => 0, 'failed' => 0];
+        foreach ($inbox as $msg) $msgs[fhc_play_process_inbox($pdo, $play, $msg)]++;
+        // 2. Every token that can still change or still owes Google an acknowledgement:
+        // unacknowledged, any state other than long-expired, or expired in the last 7 days.
+        $rows = $pdo->prepare("SELECT purchase_token FROM fhc_play_purchases WHERE superseded = 0
+            AND (acknowledged = 0 OR state <> 'SUBSCRIPTION_STATE_EXPIRED' OR expiry_at IS NULL OR expiry_at > ?)
+            ORDER BY updated_at LIMIT 500");
+        $rows->execute([gmdate('Y-m-d H:i:s', time() - 7 * 86400)]);
         $done = 0; $failed = 0;
         foreach ($rows->fetchAll(PDO::FETCH_COLUMN) as $t) {
+            // A failed check changes nothing: no grant is added or removed on a Google error.
             fhc_play_apply($pdo, $play, (string)$t, null)['ok'] ? $done++ : $failed++;
         }
-        fhc_json(200, ['ok' => true, 'checked' => $done, 'failed' => $failed]);
+        fhc_json(200, ['ok' => true, 'checked' => $done, 'failed' => $failed, 'notifications' => $msgs]);
     }
     fhc_json(404, ['ok' => false, 'error' => 'not_found']);
 }

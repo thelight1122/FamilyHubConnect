@@ -36,8 +36,26 @@ CREATE TABLE IF NOT EXISTS fhc_play_purchases (
   KEY idx_fhc_play_purchases_family (family_id, superseded, expiry_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Google notification message ids already handled (duplicates are dropped).
-CREATE TABLE IF NOT EXISTS fhc_billing_rtdn_seen (
+-- Google notifications, stored before Google is told they arrived, so none is
+-- lost: 'pending' (to process), 'unbound' (token not yet bound to a family; retried
+-- for 7 days), 'done', 'failed' (gave up after 20 tries or 7 days unbound).
+CREATE TABLE IF NOT EXISTS fhc_billing_rtdn_inbox (
   message_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
-  received_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+  token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  purchase_token TEXT CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  status ENUM('pending', 'unbound', 'done', 'failed') NOT NULL DEFAULT 'pending',
+  attempts INT NOT NULL DEFAULT 0,
+  received_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  KEY idx_fhc_billing_rtdn_inbox_status (status, received_at),
+  KEY idx_fhc_billing_rtdn_inbox_token (token_hash)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Billing calls per person, for rate limits (kept one hour).
+CREATE TABLE IF NOT EXISTS fhc_billing_attempts (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  user_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  kind VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  at DATETIME NOT NULL,
+  KEY idx_fhc_billing_attempts (user_id, kind, at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

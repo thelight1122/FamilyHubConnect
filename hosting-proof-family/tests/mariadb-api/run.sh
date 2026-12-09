@@ -92,7 +92,7 @@ return [
   'play' => ['package' => 'online.familyhubconnect.app', 'products' => ['premium_monthly' => ['monthly'], 'premium_yearly' => ['yearly']],
     'service_account_json' => '$GOOGLE_FOR_PHP/sa.json', 'api_base' => 'http://127.0.0.1:$GOOGLE_PORT', 'token_url' => 'http://127.0.0.1:$GOOGLE_PORT/token',
     'rtdn' => ['audience' => '$RTDN_AUDIENCE', 'push_email' => 'push@test.iam.gserviceaccount.com', 'certs_url' => 'http://127.0.0.1:$GOOGLE_PORT/certs'],
-    'reconcile_key' => '$RECONCILE_KEY'],
+    'reconcile_key' => '$RECONCILE_KEY', 'lock_wait_sec' => 1],
   'mail' => ['transport' => 'log', 'log_path' => '$MEDIA_FOR_PHP/../mail.log', 'from' => 'noreply@staging.test'],
 ];
 EOF
