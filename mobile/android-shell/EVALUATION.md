@@ -54,3 +54,11 @@ The host can't change its AutoSSL issuer (SSL.com). Tracey and Verus keep the
 in-app trust anchor permanently: it is scoped to familyhub-connect.online,
 keeps the system trust store, and the root is valid to 2046. A hand-installed
 90-day certificate was rejected: one missed renewal takes the site down.
+
+## Decision: subscription ownership (2026-12-09)
+Tracey: a subscription belongs to the family and stays with the family if the
+adult who bought it leaves. The server binds the purchase token to the family
+(and records the purchaser); the grant keeps applying to the family until the
+store subscription ends. Renewal and cancellation stay in the purchaser's
+Google Play account, so a departed purchaser can still cancel; the family keeps
+access until the paid period ends, and any adult can then subscribe again.
