@@ -19,6 +19,8 @@ const ICON_THEMES = {
   desk: { bg: 'from-sky-300 via-sky-500 to-indigo-500', lip: 'shadow-[0_6px_0_#1e3a8a,0_12px_20px_rgba(14,165,233,0.28)]' },
   calendar: { bg: 'from-rose-400 via-pink-500 to-fuchsia-600', lip: 'shadow-[0_6px_0_#9d174d,0_12px_20px_rgba(236,72,153,0.28)]' },
   transparency: { bg: 'from-slate-400 via-slate-600 to-slate-700', lip: 'shadow-[0_6px_0_#334155,0_12px_20px_rgba(71,85,105,0.28)]' },
+  bank: { bg: 'from-teal-300 via-emerald-500 to-green-600', lip: 'shadow-[0_6px_0_#065f46,0_12px_20px_rgba(16,185,129,0.28)]' },
+  chat: { bg: 'from-rose-300 via-rose-500 to-pink-600', lip: 'shadow-[0_6px_0_#9f1239,0_12px_20px_rgba(244,63,94,0.28)]' },
   sports: { bg: 'from-emerald-400 via-green-500 to-lime-600', lip: 'shadow-[0_6px_0_#15803d,0_12px_20px_rgba(34,197,94,0.28)]' },
   maintenance: { bg: 'from-amber-400 via-orange-500 to-red-500', lip: 'shadow-[0_6px_0_#b45309,0_12px_20px_rgba(245,158,11,0.28)]' },
 };
@@ -77,18 +79,58 @@ function RenderSculptedSvg({ name, uid }) {
         </svg>
       );
     case 'wallet':
+      // A folded leather wallet with a bill peeking out and a snap clasp.
       return (
         <svg viewBox="0 0 64 64" className="w-9 h-9 drop-shadow-[0_4px_4px_rgba(0,0,0,0.22)]">
           <defs>
-            <linearGradient id={`${uid}-card`} x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#fde047" />
-              <stop offset="100%" stopColor="#f59e0b" />
+            <linearGradient id={`${uid}-leather`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#c08457" />
+              <stop offset="100%" stopColor="#7c4a26" />
+            </linearGradient>
+            <linearGradient id={`${uid}-flap`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#a86b3c" />
+              <stop offset="100%" stopColor="#6b3d1e" />
             </linearGradient>
           </defs>
-          <rect x="10" y="18" width="44" height="30" rx="8" fill="#ffffff" />
-          <rect x="14" y="22" width="36" height="10" rx="4" fill={`url(#${uid}-card)`} />
-          <circle cx="42" cy="40" r="5" fill="#10b981" />
-          <circle cx="22" cy="40" r="3" fill="#c4b5fd" />
+          <rect x="16" y="12" width="30" height="16" rx="3" fill="#86efac" transform="rotate(-8 31 20)" />
+          <circle cx="31" cy="19" r="4" fill="#22c55e" transform="rotate(-8 31 20)" />
+          <rect x="8" y="20" width="48" height="34" rx="9" fill={`url(#${uid}-leather)`} />
+          <path d="M12 26 H52" stroke="#e7c9a9" strokeWidth="1.6" strokeDasharray="3 3" opacity="0.7" />
+          <rect x="34" y="31" width="24" height="16" rx="7" fill={`url(#${uid}-flap)`} />
+          <circle cx="45" cy="39" r="4" fill="#fde047" stroke="#b45309" strokeWidth="1.5" />
+        </svg>
+      );
+    case 'bank':
+      // A small bank building with columns and a gold coin.
+      return (
+        <svg viewBox="0 0 64 64" className="w-9 h-9 drop-shadow-[0_4px_4px_rgba(0,0,0,0.22)]">
+          <defs>
+            <radialGradient id={`${uid}-coin`} cx="35%" cy="30%" r="70%">
+              <stop offset="0%" stopColor="#fef9c3" />
+              <stop offset="55%" stopColor="#fde047" />
+              <stop offset="100%" stopColor="#d97706" />
+            </radialGradient>
+          </defs>
+          <path d="M8 24 L32 10 L56 24 Z" fill="#ffffff" />
+          <rect x="10" y="24" width="44" height="5" rx="2" fill="#e2e8f0" />
+          <rect x="14" y="30" width="6" height="18" rx="2" fill="#ffffff" />
+          <rect x="26" y="30" width="6" height="18" rx="2" fill="#ffffff" />
+          <rect x="38" y="30" width="6" height="18" rx="2" fill="#ffffff" />
+          <rect x="8" y="48" width="40" height="6" rx="2" fill="#ffffff" />
+          <circle cx="48" cy="44" r="10" fill={`url(#${uid}-coin)`} stroke="#b45309" strokeWidth="1.5" />
+          <text x="48" y="48.5" textAnchor="middle" fontSize="12" fontWeight="900" fill="#92400e">$</text>
+        </svg>
+      );
+    case 'chat':
+      // Two speech bubbles: a family conversation.
+      return (
+        <svg viewBox="0 0 64 64" className="w-9 h-9 drop-shadow-[0_4px_4px_rgba(0,0,0,0.22)]">
+          <path d="M8 14 Q8 8 14 8 H38 Q44 8 44 14 V30 Q44 36 38 36 H22 L13 43 V36 Q8 36 8 30 Z" fill="#ffffff" />
+          <circle cx="18" cy="22" r="2.6" fill="#f43f5e" />
+          <circle cx="26" cy="22" r="2.6" fill="#f43f5e" />
+          <circle cx="34" cy="22" r="2.6" fill="#f43f5e" />
+          <path d="M26 32 Q26 27 31 27 H51 Q56 27 56 32 V45 Q56 50 51 50 H50 V57 L42 50 H31 Q26 50 26 45 Z" fill="#fde68a" />
+          <path d="M34 38 H48 M34 43 H44" stroke="#b45309" strokeWidth="2.6" strokeLinecap="round" />
         </svg>
       );
     case 'family':
@@ -222,7 +264,7 @@ export default function Icon3D({
 }) {
   const uid = useId().replace(/:/g, '');
   const theme = ICON_THEMES[name] ?? ICON_THEMES.more;
-  const hasCustomSvg = ['home', 'map', 'chores', 'wallet', 'family', 'more', 'pets', 'health', 'assistant', 'timeline', 'sports', 'maintenance', 'constitution', 'court', 'creator', 'governance', 'transparency'].includes(name);
+  const hasCustomSvg = ['home', 'map', 'chores', 'wallet', 'bank', 'chat', 'family', 'more', 'pets', 'health', 'assistant', 'timeline', 'sports', 'maintenance', 'constitution', 'court', 'creator', 'governance', 'transparency'].includes(name);
 
   return (
     <div

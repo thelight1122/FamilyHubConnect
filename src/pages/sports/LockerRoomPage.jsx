@@ -55,7 +55,7 @@ export default function LockerRoomPage() {
           <button
             type="button"
             onClick={() => navigate(team ? `${paths.sportsChat}?team=${team.id}` : paths.sportsChat)}
-            aria-label="Open team chat"
+            aria-label="Open family chat"
             className="flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-sm font-bold text-white shadow-sm"
           >
             <span className="material-symbols-outlined text-base">forum</span>
@@ -306,14 +306,14 @@ export default function LockerRoomPage() {
           </div>
         </section>
 
-        {/* Open Team Chat Button */}
+        {/* Open Family Chat Button */}
         <div>
           <button
             onClick={() => navigate(team ? `${paths.sportsChat}?team=${team.id}` : paths.sportsChat)}
             className="w-full bg-primary text-white font-semibold py-3.5 rounded-2xl flex items-center justify-center gap-2 text-base shadow-sm"
           >
             <span className="material-symbols-outlined">forum</span>
-            Open Team Chat
+            Open Family Chat
           </button>
         </div>
       </main>

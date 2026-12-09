@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import useAnnouncements from '../hooks/useAnnouncements';
 
-// The adults' "Family Announcement" button in Team Chat. The announcement goes
+// The adults' "Family Announcement" button in Family Chat. The announcement goes
 // to every member's Home and stays there until an adult clears it.
 export default function AnnouncementComposer({ onSent }) {
   const { send } = useAnnouncements(true);

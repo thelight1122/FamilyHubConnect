@@ -104,7 +104,7 @@ export default function TeamChatPage() {
     <div className="flex flex-col h-screen bg-background-light">
       <Toast message={toast} />
 
-      <BackHeader title="Team Chat" backTo={paths.sports} />
+      <BackHeader title="Family Chat" backTo={paths.sports} />
 
       {/* Team members */}
       <div className="flex items-center px-4 py-3 justify-start gap-2 bg-white border-b border-primary/5 overflow-x-auto">
