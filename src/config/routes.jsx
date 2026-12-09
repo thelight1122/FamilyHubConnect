@@ -50,13 +50,15 @@ const TransparencyPage = lazy(() => import('../pages/more/TransparencyPage'));
 const CreatorStudioPage = lazy(() => import('../pages/more/CreatorStudioPage'));
 const FamilyGovernancePage = lazy(() => import('../pages/more/FamilyGovernancePage'));
 const FamilyCourtPage = lazy(() => import('../pages/more/FamilyCourtPage'));
+const CalendarPage = lazy(() => import('../pages/calendar/CalendarPage'));
 
-// Navigation, in the family's order: Home, Map, Chores, Wallet, (Calendar), Team Chat, More
+// Navigation, in the family's order: Home, Map, Chores, Wallet, Calendar, Team Chat, More
 export const childNavTabs = [
   { label: 'Home', icon: 'home', icon3d: 'home', path: paths.childDashboard, match: paths.childDashboard, color: 'bg-sky-500', text: 'text-sky-600', soft: 'bg-sky-50', orbId: orbIds.FAMILY_POD },
   { label: 'Map', icon: 'location_on', icon3d: 'map', path: paths.moreMap, match: paths.moreMap, color: 'bg-emerald-500', text: 'text-emerald-600', soft: 'bg-emerald-50' },
   { label: 'Chores', icon: 'checklist', icon3d: 'chores', path: paths.chores, match: paths.chores, color: 'bg-amber-500', text: 'text-amber-600', soft: 'bg-amber-50', orbId: orbIds.CHORES },
   { label: 'Wallet', icon: 'account_balance_wallet', icon3d: 'wallet', path: paths.finance, match: paths.finance, color: 'bg-violet-500', text: 'text-violet-600', soft: 'bg-violet-50' },
+  { label: 'Calendar', icon: 'calendar_month', icon3d: 'calendar', path: paths.calendar, match: paths.calendar, color: 'bg-rose-500', text: 'text-rose-600', soft: 'bg-rose-50' },
   { label: 'Team Chat', icon: 'forum', icon3d: 'sports', path: paths.sportsChat, match: paths.sportsChat, color: 'bg-rose-500', text: 'text-rose-600', soft: 'bg-rose-50' },
   { label: 'More', icon: 'grid_view', icon3d: 'more', path: paths.more, match: paths.more, color: 'bg-violet-500', text: 'text-violet-600', soft: 'bg-violet-50' },
 ];
@@ -66,6 +68,7 @@ export const adultNavTabs = [
   { label: 'Map', icon: 'location_on', icon3d: 'map', path: paths.moreMap, match: paths.moreMap, color: 'bg-emerald-500', text: 'text-emerald-600', soft: 'bg-emerald-50' },
   { label: 'Chores', icon: 'checklist', icon3d: 'chores', path: paths.chores, match: paths.chores, color: 'bg-amber-500', text: 'text-amber-600', soft: 'bg-amber-50', orbId: orbIds.CHORES },
   { label: 'Wallet', icon: 'account_balance_wallet', icon3d: 'wallet', path: paths.finance, match: paths.finance, color: 'bg-violet-500', text: 'text-violet-600', soft: 'bg-violet-50' },
+  { label: 'Calendar', icon: 'calendar_month', icon3d: 'calendar', path: paths.calendar, match: paths.calendar, color: 'bg-rose-500', text: 'text-rose-600', soft: 'bg-rose-50' },
   { label: 'Team Chat', icon: 'forum', icon3d: 'sports', path: paths.sportsChat, match: paths.sportsChat, color: 'bg-rose-500', text: 'text-rose-600', soft: 'bg-rose-50' },
   { label: 'More', icon: 'grid_view', icon3d: 'more', path: paths.more, match: paths.more, color: 'bg-violet-500', text: 'text-violet-600', soft: 'bg-violet-50' },
 ];
@@ -101,6 +104,7 @@ export const mainLayoutRoute = {
     { path: paths.financeLoan, element: <LoanPage /> },
     { path: paths.financeLoanConfirmation, element: <LoanConfirmationPage /> },
     { path: paths.chores, element: <ChoresPage /> },
+    { path: paths.calendar, element: <CalendarPage /> },
     { path: paths.sports, element: <LockerRoomPage /> },
     { path: paths.sportsChat, element: <TeamChatPage /> },
     { path: paths.more, element: <MorePage /> },

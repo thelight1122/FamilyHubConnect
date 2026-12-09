@@ -33,7 +33,7 @@ function escapeHtml(text) {
 
 export default function FamilyMapPage() {
   const navigate = useNavigate();
-  const { currentUser } = useAuth();
+  const { currentUser, role } = useAuth();
   const { locations, isLoading, error, reload, shareLocation, stopSharing } = useFamilyLocations();
   const [toast, showToast] = useToast();
   const [selectedUserId, setSelectedUserId] = useState(null);
@@ -260,7 +260,8 @@ export default function FamilyMapPage() {
               <span className="material-symbols-outlined text-lg">my_location</span>
               {isUpdating ? 'Locating…' : 'Share My Location'}
             </button>
-            {myLocation && (
+            {/* Children can't switch their own location off. */}
+            {myLocation && role === 'adult' && (
               <button
                 type="button"
                 disabled={isUpdating}

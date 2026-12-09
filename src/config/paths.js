@@ -12,6 +12,7 @@ export const paths = {
   adultDashboard: '/adult/dashboard',
   adultMaintenance: '/adult/maintenance',
   finance: '/finance',
+  calendar: '/calendar',
   financeMarket: '/finance/market',
   financeBank: '/finance/bank',
   financeLoan: '/finance/loan',
