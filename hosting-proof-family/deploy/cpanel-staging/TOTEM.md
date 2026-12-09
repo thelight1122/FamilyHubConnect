@@ -99,3 +99,7 @@ Record conventions, ownership, risks, and useful reference information for this 
 ## 2026-12-09 — Family Calendar live (Claude Code, Verus)
 - Needs `sql/mariadb114_family_calendar.sql` (`fhc_calendar_events`, `fhc_calendar_event_members`).
 - Live: `fhc-staging-20261209-0250.zip` (main `53b3dc0`). Tracey confirmed the calendar works and children can't stop sharing their location.
+
+## 2026-12-09 — Adult-controlled location sharing live (Claude Code, Verus)
+- Needs `sql/mariadb114_location_sharing_control.sql` **before** the bundle (every API call reads `fhc_family_members.location_sharing`).
+- Live: `fhc-staging-20261209-0321.zip` (main `28064e7`). Adults switch each child's sharing on the Family Map (off by default). Tracey confirmed it works.
