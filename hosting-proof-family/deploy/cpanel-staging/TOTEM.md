@@ -122,3 +122,6 @@ Record conventions, ownership, risks, and useful reference information for this 
 ## 2026-12-09 — Child mode live (Claude Code, Verus)
 - Needs `sql/mariadb114_child_mode.sql` **before** the bundle (every signed-in request reads `fhc_sessions.acting_child_id`).
 - Live: `fhc-staging-20261209-1002.zip` (main `f51a820`). Adults hand the phone to an under-13 child from Family Members; the adult's password ends it. Tracey confirmed it works.
+
+## 2026-12-09 — Icon fixes, Family Chat, Glossy Toy avatars live (Claude Code, Verus)
+- No SQL. Live: `fhc-staging-20261209-1020.zip` (main `d5e38c4`, PRs #70 and #71). Tracey confirmed it works.
