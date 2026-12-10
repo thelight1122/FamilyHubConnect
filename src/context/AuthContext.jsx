@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import AuthContext from './auth-context';
 import { runtimeConfig } from '../config/runtime';
+import { interpretLogoutResponse, logoutNetworkFailure } from './logoutOutcome';
 
 // The account decides the role, never the sign-in screen: an adult who once
 // signed in as "child" was locked out of adult-only pages (Governance,
@@ -236,17 +237,31 @@ export function AuthProvider({ children }) {
     return { ok: true };
   }, [csrfToken]);
 
-  const logout = useCallback(async () => { 
+  // Returns an explicit outcome (F003): { ok, confirmed, clearLocal, reason?,
+  // message? }. Local auth state is cleared ONLY when the server confirms the
+  // sign-out (or in non-API/mock mode). If the server refuses (e.g. Child mode),
+  // errors, or is unreachable, the session may still be live, so we keep local
+  // state and report the failure instead of falsely claiming sign-out.
+  const logout = useCallback(async () => {
     if (runtimeConfig.authMode === 'api') {
-      await apiJson('/api/auth/logout', { method: 'POST', csrfToken }).catch(() => {});
+      let outcome;
+      try {
+        outcome = interpretLogoutResponse(
+          await apiJson('/api/auth/logout', { method: 'POST', csrfToken })
+        );
+      } catch {
+        outcome = logoutNetworkFailure();
+      }
+      if (!outcome.clearLocal) return outcome;
     }
 
-    localStorage.removeItem('fhc_logged_in'); 
+    localStorage.removeItem('fhc_logged_in');
     localStorage.removeItem('fhc_user_role');
     setCsrfToken(null);
     setSessionUser(null);
     setRole(null);
-    setIsLoggedIn(false); 
+    setIsLoggedIn(false);
+    return { ok: true, confirmed: true, clearLocal: true };
   }, [csrfToken]);
 
   const contextValue = useMemo(() => ({

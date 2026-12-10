@@ -305,4 +305,61 @@ verify c1 tok_c_new
 check "F001 once the replacement activates, it grants" granted "$(jget status)"
 check "F001 and only now is the old token superseded" 1 "$(row tok_c_old superseded)"
 check "F001 one grant, the new monthly plan" premium_monthly "$(jget grants.0.product_id)"
+
+echo "F002 the rate limit serializes check-and-reserve (no TOCTOU over-admission)"
+req d1 POST /api/auth/signup '{"email":"bill.d1@test.local","password":"parentpass7","displayName":"Dee"}'
+req d1 POST /api/family '{"name":"Billing D","displayName":"Dee"}'
+D1=$(uid bill.d1@test.local)
+# The per-(user,kind) reservation lock name fhc_billing_rate_ok() uses:
+# 'fhcb:' + first 48 hex of sha256(user_id . "\0" . kind).
+LOCK_D="fhcb:$(printf '%s\0%s' "$D1" launch | sha256sum | cut -c1-48)"
+# Seed the rolling 10-minute 'launch' window to max-1 (launch max is 10): one slot left.
+for _ in $(seq 1 9); do sql "insert into fhc_billing_attempts (user_id, kind, at) values ('$D1', 'launch', utc_timestamp())"; done
+# Hold that reservation lock from another DB session, longer than the function's 5s
+# acquire timeout, then launch: without the ability to serialize it must fail closed
+# (deny) rather than guess, and must reserve nothing. (The dev server is single-
+# threaded, so this models the contended reservation deterministically rather than
+# via racing HTTP requests.)
+docker exec "$CONTAINER" mariadb -uroot -prootpw -e "SELECT GET_LOCK('$LOCK_D', 0), SLEEP(7)" >/dev/null &
+HOLD=$!
+sleep 1
+launch d1
+check "F002 a launch that cannot serialize is denied, not admitted" 429 "$STATUS"
+check "F002 and reserves nothing while denied" 9 "$(sql "select count(*) from fhc_billing_attempts where user_id='$D1' and kind='launch'")"
+wait "$HOLD"
+# With the lock free, exactly one launch fits the last slot and the next is over it.
+launch d1
+check "F002 the freed last slot admits exactly one launch" 200 "$STATUS"
+launch d1
+check "F002 the following launch is over the limit" 429 "$STATUS"
+check "F002 the window never exceeded the launch max of 10" 10 "$(sql "select count(*) from fhc_billing_attempts where user_id='$D1' and kind='launch'")"
+
+echo "F004 a bound 'pending' notification is not starved behind a large 'unbound' backlog"
+req e1 POST /api/auth/signup '{"email":"bill.e1@test.local","password":"parentpass8","displayName":"Eve"}'
+req e1 POST /api/family '{"name":"Billing E","displayName":"Eve"}'
+launch e1
+REF_E=$(jget launchRef)
+gsub tok_fair ACTIVE "$FUTURE" 0 "$REF_E"
+verify e1 tok_fair
+check "F004 setup: family E has an active known token" granted "$(jget status)"
+# A fresh notification for that known (bound) token, newest in the inbox.
+sql "insert into fhc_billing_rtdn_inbox (message_id, token_hash, purchase_token, status, received_at)
+     values ('m_fair_pending', sha2('tok_fair',256), 'tok_fair', 'pending', utc_timestamp())"
+# A large backlog of OLDER unbound unknown-token rows (2 days old, still inside the
+# 7-day unbound retry window) — exactly the backlog that starved the inbox before F004.
+sql "insert into fhc_billing_rtdn_inbox (message_id, token_hash, purchase_token, status, received_at)
+     select concat('m_bak_', seq), sha2(concat('unbound_', seq),256), concat('unbound_', seq), 'unbound',
+            utc_timestamp() - interval 2 day
+     from seq_1_to_250"
+check "F004 setup: the 250 unbound + 1 pending rows we seeded are present" 251 "$(sql "select count(*) from fhc_billing_rtdn_inbox where message_id like 'm_bak_%' or message_id='m_fair_pending'")"
+curl -s -o "$TMPBODY" -X POST "$BASE/api/billing/play/reconcile" -H "X-Reconcile-Key: $RECONCILE_KEY" >/dev/null
+check "F004 the newer bound pending notification is processed despite the backlog" done "$(sql "select status from fhc_billing_rtdn_inbox where message_id='m_fair_pending'")"
+# And unknown-token recovery is preserved: attempts-ordered rotation drains the
+# backlog rather than starving it. 100 unbound rows are attempted per run, so after
+# three runs all 250 seeded rows are attended to (attempts >= 1).
+curl -s -o "$TMPBODY" -X POST "$BASE/api/billing/play/reconcile" -H "X-Reconcile-Key: $RECONCILE_KEY" >/dev/null
+curl -s -o "$TMPBODY" -X POST "$BASE/api/billing/play/reconcile" -H "X-Reconcile-Key: $RECONCILE_KEY" >/dev/null
+check "F004 over repeated runs every seeded unbound row is attended to (no starvation)" 0 "$(sql "select count(*) from fhc_billing_rtdn_inbox where message_id like 'm_bak_%' and attempts = 0")"
+check "F004 unbound rows are retried, not dropped" 250 "$(sql "select count(*) from fhc_billing_rtdn_inbox where message_id like 'm_bak_%' and status = 'unbound'")"
+
 finish

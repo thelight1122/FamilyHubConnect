@@ -521,15 +521,39 @@ function fhc_authorization_header(): string
 }
 
 // Allows at most $max billing calls of one kind per person per 10 minutes.
+//
+// F002 (Codex audit 20261210): the old count-then-insert was a TOCTOU race — two
+// concurrent workers could both read COUNT < max before either INSERTed and both
+// be admitted, exceeding $max. Wrapping the two statements in a transaction does
+// NOT fix it: two range COUNTs under InnoDB's default isolation do not block one
+// another. So the whole check-and-reserve is serialized per (user_id, kind) with
+// a named advisory lock (GET_LOCK), which is exactly a serialized per-principal
+// reservation. The rolling 10-minute window is unchanged (NOT switched to a fixed
+// window). On lock-acquire failure we fail closed (deny) rather than risk
+// over-admitting.
 function fhc_billing_rate_ok(PDO $pdo, string $userId, string $kind, int $max): bool
 {
-    $since = gmdate('Y-m-d H:i:s', time() - 600);
-    $pdo->prepare('DELETE FROM fhc_billing_attempts WHERE at < ?')->execute([gmdate('Y-m-d H:i:s', time() - 3600)]);
-    $n = $pdo->prepare('SELECT COUNT(*) FROM fhc_billing_attempts WHERE user_id = ? AND kind = ? AND at >= ?');
-    $n->execute([$userId, $kind, $since]);
-    if ((int)$n->fetchColumn() >= $max) return false;
-    $pdo->prepare('INSERT INTO fhc_billing_attempts (user_id, kind, at) VALUES (?, ?, ?)')->execute([$userId, $kind, gmdate('Y-m-d H:i:s')]);
-    return true;
+    // Lock names are capped at 64 chars in MariaDB/MySQL; a truncated hash keeps
+    // us well under that. A hash collision only over-serializes two principals
+    // for a moment, which is safe (never over-admits).
+    $lockName = 'fhcb:' . substr(hash('sha256', $userId . "\0" . $kind), 0, 48);
+    $lock = $pdo->prepare('SELECT GET_LOCK(?, 5)');
+    $lock->execute([$lockName]);
+    if ((int)$lock->fetchColumn() !== 1) {
+        return false; // could not serialize the reservation — deny, do not guess
+    }
+    try {
+        $pdo->prepare('DELETE FROM fhc_billing_attempts WHERE at < ?')->execute([gmdate('Y-m-d H:i:s', time() - 3600)]);
+        $since = gmdate('Y-m-d H:i:s', time() - 600);
+        $n = $pdo->prepare('SELECT COUNT(*) FROM fhc_billing_attempts WHERE user_id = ? AND kind = ? AND at >= ?');
+        $n->execute([$userId, $kind, $since]);
+        if ((int)$n->fetchColumn() >= $max) return false;
+        $pdo->prepare('INSERT INTO fhc_billing_attempts (user_id, kind, at) VALUES (?, ?, ?)')->execute([$userId, $kind, gmdate('Y-m-d H:i:s')]);
+        return true;
+    } finally {
+        $rel = $pdo->prepare('SELECT RELEASE_LOCK(?)');
+        $rel->execute([$lockName]);
+    }
 }
 
 // Processes one stored Google notification. Unknown tokens stay 'unbound' (a
@@ -3236,7 +3260,23 @@ if (str_starts_with($path, '/api/billing/play/')) {
         $key = (string)($play['reconcile_key'] ?? '');
         if (strlen($key) < 32 || !hash_equals($key, (string)($_SERVER['HTTP_X_RECONCILE_KEY'] ?? ''))) fhc_json(401, ['ok' => false, 'error' => 'unauthorized']);
         // 1. Stored notifications not yet handled (crash, busy, Google down, not yet bound).
-        $inbox = $pdo->query("SELECT * FROM fhc_billing_rtdn_inbox WHERE status IN ('pending', 'unbound') ORDER BY received_at LIMIT 200")->fetchAll();
+        // F004 (Codex audit 20261210): selecting the oldest 200 by received_at let a
+        // backlog of >=200 old 'unbound' (unknown-token) rows starve newer 'pending'
+        // (bound, known-token) notifications forever — the same stale rows were
+        // re-picked every run. Fix: give each class its own bounded slice so neither
+        // starves the other, and rotate by attempts ASC (least-attempted first) so a
+        // row processed this run yields to not-yet-attempted rows next run. attempts
+        // is an integer bumped on every pass by fhc_play_process_inbox, so the
+        // rotation is exact regardless of TIMESTAMP's one-second resolution (ordering
+        // by updated_at alone does not rotate when many rows are touched in the same
+        // second). unbound rows age out to 'failed' after 7 days, so unknown-token
+        // recovery is preserved and the backlog drains over repeated runs.
+        // updated_at/received_at/message_id are stable tie-breaks within one attempts
+        // bucket.
+        $sel = "ORDER BY attempts ASC, updated_at ASC, received_at ASC, message_id ASC LIMIT 100";
+        $pendingRows = $pdo->query("SELECT * FROM fhc_billing_rtdn_inbox WHERE status = 'pending' $sel")->fetchAll();
+        $unboundRows = $pdo->query("SELECT * FROM fhc_billing_rtdn_inbox WHERE status = 'unbound' $sel")->fetchAll();
+        $inbox = array_merge($pendingRows, $unboundRows);
         $msgs = ['done' => 0, 'pending' => 0, 'unbound' => 0, 'failed' => 0];
         foreach ($inbox as $msg) $msgs[fhc_play_process_inbox($pdo, $play, $msg)]++;
         // 2. Every token that can still change or still owes Google an acknowledgement:

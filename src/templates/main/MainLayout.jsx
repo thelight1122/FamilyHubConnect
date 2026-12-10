@@ -4,17 +4,20 @@ import Avatar3D from '../../components/Avatar3D';
 import BottomNav from '../../components/BottomNav';
 import Icon3D from '../../components/Icon3D';
 import PageLoading from '../../components/PageLoading';
+import Toast from '../../components/Toast';
 import { adultNavTabs, childNavTabs, paths } from '../../config/routes';
 import useAuth from '../../context/useAuth';
 import FamilyAnnouncements from '../../components/FamilyAnnouncements';
 import useAnnouncements from '../../hooks/useAnnouncements';
 import useAutoLocationShare from '../../hooks/useAutoLocationShare';
 import useFamilyCore from '../../hooks/useFamilyCore';
+import useToast from '../../hooks/useToast';
 
 export default function MainLayout() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { role, currentUser, logout, childMode } = useAuth();
+  const [toast, showToast] = useToast();
 
   const currentTabs = role === 'adult' ? adultNavTabs : childNavTabs;
   const home = role === 'adult' ? paths.adultDashboard : paths.childDashboard;
@@ -31,12 +34,19 @@ export default function MainLayout() {
   }, [onHome, reloadAnnouncements]);
 
   const handleLogout = async () => {
-    await logout();
-    navigate(paths.login);
+    // F003: don't claim sign-out until the server confirms it. On a refusal
+    // (e.g. Child mode) or error the session is still live, so stay put and say so.
+    const result = await logout();
+    if (result?.ok) {
+      navigate(paths.login);
+    } else {
+      showToast(result?.message || 'Could not sign out. Please try again.');
+    }
   };
 
   return (
     <div className="min-h-dvh w-full bg-[#fffbf5] text-slate-800 flex flex-col md:flex-row font-display">
+      <Toast message={toast} />
       {/* Desktop Sidebar */}
       <aside className="hidden md:flex md:flex-col md:w-64 md:shrink-0 bg-white border-r-2 border-amber-100/80 p-5 justify-between sticky top-0 h-dvh">
         <div>
