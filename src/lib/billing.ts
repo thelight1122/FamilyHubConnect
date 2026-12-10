@@ -13,8 +13,9 @@
  */
 
 import { apiRequest } from './apiClient';
-import type { FamilyHubBillingPlugin, FamilyHubSubscriptionProduct } from './familyHubBilling';
+import type { FamilyHubSubscriptionProduct } from './familyHubBilling';
 import type { BillingPlanConfig } from '../config/billing';
+import { getBillingPlugin } from './capacitorBilling';
 import {
   interpretLaunch,
   interpretVerify,
@@ -35,40 +36,17 @@ export type {
   LaunchReason,
   VerifyOutcome,
 } from './billingLogic';
-export { summarizeEntitlement, interpretLaunch, interpretVerify, selectOfferToken, isPendingState } from './billingLogic';
-
-// --- Capacitor runtime (injected into the WebView by the native shell) --------
-
-interface CapacitorGlobal {
-  isNativePlatform?: () => boolean;
-  registerPlugin?: <T>(name: string) => T;
-  getPlatform?: () => string;
-}
-
-declare global {
-  interface Window {
-    Capacitor?: CapacitorGlobal;
-  }
-}
-
-function capacitor(): CapacitorGlobal | undefined {
-  return typeof window !== 'undefined' ? window.Capacitor : undefined;
-}
-
-/** True only inside the native Android shell (not the plain website). */
-export function isNativePlatform(): boolean {
-  return capacitor()?.isNativePlatform?.() === true;
-}
-
-let cachedPlugin: FamilyHubBillingPlugin | null = null;
-
-/** The native billing plugin, or null when not running natively. */
-export function getBillingPlugin(): FamilyHubBillingPlugin | null {
-  const c = capacitor();
-  if (!c?.isNativePlatform?.() || typeof c.registerPlugin !== 'function') return null;
-  if (!cachedPlugin) cachedPlugin = c.registerPlugin<FamilyHubBillingPlugin>('FamilyHubBilling');
-  return cachedPlugin;
-}
+export {
+  summarizeEntitlement,
+  interpretLaunch,
+  interpretVerify,
+  selectOfferToken,
+  selectOffer,
+  describeOffer,
+  describePricingPhase,
+  isPendingState,
+} from './billingLogic';
+export { getBillingPlugin, isNativePlatform } from './capacitorBilling';
 
 // --- Server calls -------------------------------------------------------------
 

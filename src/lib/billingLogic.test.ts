@@ -2,9 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  describeOffer,
+  describePricingPhase,
+  humanizePeriodSpan,
+  humanizePeriodUnit,
   interpretLaunch,
   interpretVerify,
   isPendingState,
+  selectOffer,
   selectOfferToken,
   summarizeEntitlement,
 } from './billingLogic.ts';
@@ -118,4 +123,77 @@ test('selectOfferToken: unknown product or base plan returns null', () => {
   assert.equal(selectOfferToken(products, 'nope', 'premium-monthly'), null);
   assert.equal(selectOfferToken(products, 'family_hub_premium', 'premium-weekly'), null);
   assert.equal(selectOfferToken(products, 'family_hub_premium', 'premium-monthly', 'no-such-offer'), null);
+});
+
+// --- selectOffer -------------------------------------------------------------
+
+test('selectOffer: returns the whole matched offer, or null', () => {
+  const base = selectOffer(products, 'family_hub_premium', 'premium-monthly');
+  assert.equal(base?.offerToken, 'tok-monthly-base');
+  assert.equal(base?.offerId, null);
+  const intro = selectOffer(products, 'family_hub_premium', 'premium-monthly', 'intro7');
+  assert.equal(intro?.offerToken, 'tok-monthly-intro');
+  assert.equal(selectOffer(products, 'nope', 'premium-monthly'), null);
+});
+
+// --- pricing-phase display (W003) --------------------------------------------
+
+test('humanizePeriodSpan: count-bearing spans, singular vs plural', () => {
+  assert.equal(humanizePeriodSpan('P1W'), '1 week');
+  assert.equal(humanizePeriodSpan('P7D'), '7 days');
+  assert.equal(humanizePeriodSpan('P3M'), '3 months');
+  assert.equal(humanizePeriodSpan('P1Y'), '1 year');
+  assert.equal(humanizePeriodSpan('garbage'), 'garbage');
+});
+
+test('humanizePeriodUnit: bare unit for a recurring price', () => {
+  assert.equal(humanizePeriodUnit('P1M'), 'month');
+  assert.equal(humanizePeriodUnit('P1Y'), 'year');
+  assert.equal(humanizePeriodUnit('P3M'), '3 months');
+});
+
+test('describePricingPhase: free trial, finite intro, and infinite recurring', () => {
+  const trial = describePricingPhase({
+    formattedPrice: 'Free',
+    priceAmountMicros: 0,
+    priceCurrencyCode: 'USD',
+    billingPeriod: 'P1W',
+    billingCycleCount: 1,
+    recurrenceMode: 2,
+  });
+  assert.equal(trial, '1 week free trial');
+
+  const intro = describePricingPhase({
+    formattedPrice: '$1.99',
+    priceAmountMicros: 1_990_000,
+    priceCurrencyCode: 'USD',
+    billingPeriod: 'P1M',
+    billingCycleCount: 3,
+    recurrenceMode: 2,
+  });
+  assert.equal(intro, '$1.99/month for 3 cycles');
+
+  const recurring = describePricingPhase({
+    formattedPrice: '$4.99',
+    priceAmountMicros: 4_990_000,
+    priceCurrencyCode: 'USD',
+    billingPeriod: 'P1M',
+    billingCycleCount: 0,
+    recurrenceMode: 1,
+  });
+  assert.equal(recurring, '$4.99/month');
+});
+
+test('describeOffer: renders a trial -> intro -> recurring offer in order', () => {
+  const phases = [
+    { formattedPrice: 'Free', priceAmountMicros: 0, priceCurrencyCode: 'USD', billingPeriod: 'P1W', billingCycleCount: 1, recurrenceMode: 2 },
+    { formattedPrice: '$1.99', priceAmountMicros: 1_990_000, priceCurrencyCode: 'USD', billingPeriod: 'P1M', billingCycleCount: 3, recurrenceMode: 2 },
+    { formattedPrice: '$4.99', priceAmountMicros: 4_990_000, priceCurrencyCode: 'USD', billingPeriod: 'P1M', billingCycleCount: 0, recurrenceMode: 1 },
+  ];
+  assert.deepEqual(describeOffer(phases), ['1 week free trial', '$1.99/month for 3 cycles', '$4.99/month']);
+});
+
+test('describeOffer: empty/missing phases yield no lines', () => {
+  assert.deepEqual(describeOffer([]), []);
+  assert.deepEqual(describeOffer(undefined as never), []);
 });

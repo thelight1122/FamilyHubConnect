@@ -4,6 +4,7 @@ import useBilling from '../../hooks/useBilling';
 import useToast from '../../hooks/useToast';
 import Toast from '../../components/Toast';
 import { billingCatalog, billingCatalogIsPlaceholder } from '../../config/billing';
+import { describeOffer, selectOffer } from '../../lib/billing';
 import { paths } from '../../config/routes';
 
 // Human-readable feedback for each purchase outcome.
@@ -22,14 +23,13 @@ const RESULT_MESSAGE = {
   failed: 'Something went wrong. Please try again.',
 };
 
-function priceFor(offers, productId, basePlanId, offerId) {
-  const product = offers.find((p) => p.productId === productId);
-  if (!product) return null;
-  const offer = product.offers.find(
-    (o) => o.basePlanId === basePlanId && (offerId == null ? o.offerId == null : o.offerId === offerId),
-  );
-  const phase = offer?.pricingPhases?.[0];
-  return phase?.formattedPrice ?? null;
+// Render the full ordered pricing (trial -> intro -> recurring) for a plan's
+// offer, not just the first phase. Returns null when the offer is not resolved
+// for this device/account yet (placeholder catalog, or offers not loaded).
+function planPricing(offers, plan) {
+  const offer = selectOffer(offers, plan.productId, plan.basePlanId, plan.offerId);
+  if (!offer) return null;
+  return { offer, lines: describeOffer(offer.pricingPhases) };
 }
 
 export default function SubscriptionPage() {
@@ -113,18 +113,37 @@ export default function SubscriptionPage() {
           <h2 className="text-xs font-extrabold text-slate-400 uppercase tracking-widest mb-3 px-1">Plans</h2>
           <div className="space-y-3">
             {billingCatalog.map((plan) => {
-              const price = priceFor(offers, plan.productId, plan.basePlanId, plan.offerId);
+              const pricing = planPricing(offers, plan);
+              // On the native shell we can only purchase a plan whose offer has
+              // actually resolved from the store. Off-native the button stays
+              // disabled as before (purchase happens in the Android app).
+              const canSubscribe =
+                native && !busy && entitlement?.entitled !== true && Boolean(pricing);
               return (
                 <div key={`${plan.productId}:${plan.basePlanId}:${plan.offerId ?? ''}`} className="playful-card p-4">
                   <div className="flex items-center gap-3">
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-extrabold text-slate-800">{plan.label}</p>
-                      {price && <p className="text-sm font-bold text-violet-600 mt-0.5">{price}</p>}
+                      {pricing && pricing.lines.length > 0 && (
+                        <ul className="mt-1 space-y-0.5">
+                          {pricing.lines.map((line, i) => (
+                            <li
+                              key={i}
+                              className={`text-sm font-bold ${i === 0 ? 'text-violet-600' : 'text-slate-500'}`}
+                            >
+                              {line}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      {native && !pricing && (
+                        <p className="text-xs font-medium text-slate-400 mt-1">Pricing not available yet.</p>
+                      )}
                       {plan.blurb && <p className="text-xs font-medium text-slate-400 mt-1">{plan.blurb}</p>}
                     </div>
                     <button
                       onClick={() => handleSubscribe(plan)}
-                      disabled={!native || busy || entitlement?.entitled === true}
+                      disabled={!canSubscribe}
                       className="bg-primary hover:bg-primary-dark disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-extrabold px-4 py-2.5 rounded-xl pixar-btn whitespace-nowrap"
                     >
                       {entitlement?.entitled ? 'Subscribed' : 'Subscribe'}

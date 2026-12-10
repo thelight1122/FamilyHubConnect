@@ -4,11 +4,9 @@ import { billingCatalog, type BillingPlanConfig } from '../config/billing';
 import {
   fetchEntitlement,
   fetchNativeOffers,
-  getBillingPlugin,
   isNativePlatform,
   restorePurchases,
   startPurchase,
-  verifyPurchaseToken,
   type EntitlementSummary,
   type PurchaseResult,
 } from '../lib/billing';
@@ -68,33 +66,9 @@ export default function useBilling(): UseBilling {
     };
   }, [native, refresh]);
 
-  // Native: a purchase that completes later (PENDING -> PURCHASED) or while the
-  // app was away arrives as a 'purchaseUpdated' event. Verify it, then refresh.
-  useEffect(() => {
-    if (!native) return;
-    const plugin = getBillingPlugin();
-    if (!plugin) return;
-    let removeHandle: (() => Promise<void>) | null = null;
-    let cancelled = false;
-    plugin
-      .addListener('purchaseUpdated', (update) => {
-        void (async () => {
-          await verifyPurchaseToken(update.purchaseToken, csrfRef.current);
-          await refresh();
-        })();
-      })
-      .then((handle) => {
-        if (cancelled) void handle.remove();
-        else removeHandle = handle.remove;
-      })
-      .catch(() => {
-        /* listener unavailable; restore() still covers recovery */
-      });
-    return () => {
-      cancelled = true;
-      if (removeHandle) void removeHandle();
-    };
-  }, [native, refresh]);
+  // The GLOBAL 'purchaseUpdated' listener (for purchases that complete later or
+  // while the app was away) is owned app-wide by useBillingLifecycle(), mounted
+  // once in MainLayout, so coverage no longer depends on this page being open.
 
   const subscribe = useCallback(
     async (plan: BillingPlanConfig): Promise<PurchaseResult> => {

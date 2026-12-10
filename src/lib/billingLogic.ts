@@ -6,7 +6,11 @@
  * runtime config. billing.ts imports these and adds the IO + orchestration.
  */
 
-import type { FamilyHubSubscriptionProduct } from './familyHubBilling';
+import type {
+  FamilyHubPricingPhase,
+  FamilyHubSubscriptionOffer,
+  FamilyHubSubscriptionProduct,
+} from './familyHubBilling';
 
 export interface BillingGrant {
   provider: string;
@@ -97,20 +101,78 @@ export function interpretVerify(
 }
 
 /**
- * Pick the offerToken for a plan from the native getSubscriptions() result.
+ * Pick the offer for a plan from the native getSubscriptions() result.
  * A plan with no offerId matches the base-plan offer (offerId === null); a plan
  * with an offerId matches that specific offer. Returns null if not found.
  */
+export function selectOffer(
+  products: FamilyHubSubscriptionProduct[],
+  productId: string,
+  basePlanId: string,
+  offerId?: string,
+): FamilyHubSubscriptionOffer | null {
+  const product = products.find((p) => p.productId === productId);
+  if (!product) return null;
+  const offer = product.offers.find(
+    (o) => o.basePlanId === basePlanId && (offerId == null ? o.offerId == null : o.offerId === offerId),
+  );
+  return offer ?? null;
+}
+
+/** The opaque offerToken for a plan, or null if the offer is not found. */
 export function selectOfferToken(
   products: FamilyHubSubscriptionProduct[],
   productId: string,
   basePlanId: string,
   offerId?: string,
 ): string | null {
-  const product = products.find((p) => p.productId === productId);
-  if (!product) return null;
-  const offer = product.offers.find(
-    (o) => o.basePlanId === basePlanId && (offerId == null ? o.offerId == null : o.offerId === offerId),
-  );
+  const offer = selectOffer(products, productId, basePlanId, offerId);
   return offer ? offer.offerToken : null;
+}
+
+// --- Pricing-phase display (W003) --------------------------------------------
+//
+// A Play subscription offer carries an ordered list of pricing phases: an
+// optional free trial, an optional intro phase, then the recurring price.
+// Showing only phase[0] (the old behaviour) hid intro/recurring terms and could
+// present a "Free" trial as if it were the price. These helpers render every
+// phase in order so the subscriber sees the full commitment before launch.
+
+const RECURRENCE_FINITE = 2;
+
+/** A period span with its count, e.g. "P1W" -> "1 week", "P3M" -> "3 months". */
+export function humanizePeriodSpan(iso: string): string {
+  const m = /^P(\d+)([DWMY])$/.exec(iso ?? '');
+  if (!m) return iso ?? '';
+  const n = Number(m[1]);
+  const unit = { D: 'day', W: 'week', M: 'month', Y: 'year' }[m[2]] ?? m[2];
+  return `${n} ${unit}${n === 1 ? '' : 's'}`;
+}
+
+/** The bare unit for a recurring price, e.g. "P1M" -> "month", "P1Y" -> "year". */
+export function humanizePeriodUnit(iso: string): string {
+  const m = /^P(\d+)([DWMY])$/.exec(iso ?? '');
+  if (!m) return iso ?? '';
+  const unit = { D: 'day', W: 'week', M: 'month', Y: 'year' }[m[2]] ?? m[2];
+  const n = Number(m[1]);
+  return n === 1 ? unit : `${n} ${unit}s`;
+}
+
+/** Render one pricing phase as a short human string. */
+export function describePricingPhase(phase: FamilyHubPricingPhase): string {
+  const free = !phase.priceAmountMicros || phase.priceAmountMicros === 0;
+  if (free) {
+    return `${humanizePeriodSpan(phase.billingPeriod)} free trial`;
+  }
+  const perUnit = `${phase.formattedPrice}/${humanizePeriodUnit(phase.billingPeriod)}`;
+  if (phase.recurrenceMode === RECURRENCE_FINITE && phase.billingCycleCount > 0) {
+    const cycles = phase.billingCycleCount;
+    return `${perUnit} for ${cycles} ${cycles === 1 ? 'cycle' : 'cycles'}`;
+  }
+  return perUnit;
+}
+
+/** Render every phase of an offer in order (trial -> intro -> recurring). */
+export function describeOffer(phases: FamilyHubPricingPhase[]): string[] {
+  return (phases ?? []).map(describePricingPhase);
 }

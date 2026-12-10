@@ -44,3 +44,31 @@ Record conventions, ownership, risks, and useful reference information for this 
   clean, `npm run build` OK (SubscriptionPage code-split). NOT_RUN: real purchase
   (needs a signed Play internal-testing build). For Codex review before any merge.
 
+
+### 2026-12-10 — Codex combined-review fixes W001/W002/W003 (Claude Code, Verus)
+Addressed 3 of Codex's 4 REQUEST-CHANGES findings on the web client (the 4th,
+N002-R1, is native — fixed on `candidate/android-capacitor` @ 83cb477).
+- **W001 (P1) native path was dead.** The installed Capacitor native-bridge
+  exposes plugins at `window.Capacitor.Plugins.<Name>` and defines NO
+  `registerPlugin` on the global, so `getBillingPlugin()` always returned null
+  on a real device → every purchase read as "unsupported". Extracted the
+  Capacitor access into `lib/capacitorBilling.ts` (isolated, no apiClient import)
+  and now resolve `Plugins.FamilyHubBilling` first, falling back to
+  `registerPlugin` only if a host provides it. `lib/capacitorBilling.test.ts`
+  is an integration test built on the REAL bridge shape (no fake registerPlugin),
+  so this defect can't come back silently.
+- **W002 (P2) listener scoped to one page.** The GLOBAL `purchaseUpdated` listener
+  used to live only in `useBilling()`, mounted solely by SubscriptionPage, so a
+  completion arriving on any other screen was dropped. Moved it into a new
+  app-level `hooks/useBillingLifecycle.ts`, mounted once in `MainLayout`
+  (adults, native only): registers the listener for the whole session, reconciles
+  via queryPurchases on mount, and tears down / re-attaches on account/role change.
+  `useBilling()` keeps entitlement + subscribe/restore but no longer owns the listener.
+- **W003 (P2) price truncation.** SubscriptionPage showed only `pricingPhases[0]`,
+  hiding intro/recurring terms and risking a "Free" trial shown as the price.
+  Added pure, tested `describeOffer`/`describePricingPhase` (+ period humanizers)
+  in `billingLogic.ts`; the page now renders the full ordered trial→intro→recurring
+  pricing and only enables Subscribe once a real offer has resolved for the plan.
+- Verified: `node --test src/**/*.test.ts` 31/0 (was 19/0), `tsc --noEmit` clean,
+  scoped ESLint clean, `vite build` OK. NOT_RUN: real purchase (needs signed
+  Play internal-testing build). For Codex re-review before any merge.
