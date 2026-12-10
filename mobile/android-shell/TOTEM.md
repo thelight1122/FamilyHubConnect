@@ -81,4 +81,7 @@ Record conventions, ownership, risks, and useful reference information for this 
   "Family Hub Connect". Play Console store name should match: Family Hub Connect.
 - Not reinstalled on the phone this turn (rebuild only). Tip moves under Codex's
   in-flight N002 recheck → heads-up sent to Codex.
+- Follow-up same day: renamed APK `b2734e15…` reinstalled on Motorola `ZY22FL86JX`
+  (install Success; pulled installed base.apk hash matches), MainActivity
+  foreground (PID 13978). Launcher now reads "Family Hub Connect".
 
