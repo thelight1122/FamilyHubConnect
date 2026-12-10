@@ -12,6 +12,7 @@ export default function MorePage() {
   const { logout, role, childMode } = useAuth();
   // Adult-only tools stay off a child's grid instead of bouncing them home.
   const features = moreFeatures.filter((f) => !f.adultOnly || role === 'adult');
+  const visibleAccountItems = accountItems.filter((item) => !item.adultOnly || role === 'adult');
   const { family, members } = useFamilyCore();
   const [toast, showToast] = useToast();
 
@@ -76,11 +77,11 @@ export default function MorePage() {
       <div>
         <h2 className="text-xs font-extrabold text-slate-400 uppercase tracking-widest mb-3 px-1">Account</h2>
         <div className="playful-card overflow-hidden">
-            {accountItems.map((item, idx) => (
+            {visibleAccountItems.map((item, idx) => (
               <button
                 key={item.label}
                 onClick={() => handleAccountAction(item)}
-                className={`w-full flex items-center gap-3 px-4 py-3.5 text-left hover:bg-[#f6f7f8] transition-all ${idx < accountItems.length - 1 ? 'border-b border-slate-100' : ''}`}
+                className={`w-full flex items-center gap-3 px-4 py-3.5 text-left hover:bg-[#f6f7f8] transition-all ${idx < visibleAccountItems.length - 1 ? 'border-b border-slate-100' : ''}`}
               >
                 <span className="material-symbols-outlined text-slate-400 text-xl">{item.icon}</span>
                 <span className="flex-1 text-sm font-medium text-slate-700">{item.label}</span>

@@ -64,6 +64,7 @@ export const accountItems = [
   { label: 'Customize My Avatar', icon: 'face', route: paths.moreAvatar },
   { label: 'Profile Settings', icon: 'manage_accounts', route: paths.moreFamily },
   { label: 'Invite Family', icon: 'group_add', route: paths.moreFamily },
+  { label: 'Subscription', icon: 'workspace_premium', route: paths.moreSubscription, adultOnly: true },
   { label: 'Notifications', icon: 'notifications', route: null, feedback: 'Notifications will appear after your family records live activity.' },
 ];
 

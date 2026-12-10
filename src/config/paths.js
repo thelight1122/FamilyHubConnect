@@ -30,6 +30,7 @@ export const paths = {
   moreHealth: '/more/health',
   moreMeals: '/more/meals',
   moreDesk: '/more/desk',
+  moreSubscription: '/more/subscription',
   moreTransparency: '/more/transparency',
   moreAppeal: '/more/appeal',
   moreAppealReview: '/more/appeal/review',
