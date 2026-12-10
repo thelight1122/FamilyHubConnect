@@ -36,6 +36,10 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
+    // Google Play Billing Library — native half of the Play Billing bridge
+    // (FamilyHubBillingPlugin). Play requires Billing Library 6.0.1+; 7.x is
+    // the current major. See mobile/android-shell/BILLING-BRIDGE-PLAN.md.
+    implementation "com.android.billingclient:billing:7.1.1"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
