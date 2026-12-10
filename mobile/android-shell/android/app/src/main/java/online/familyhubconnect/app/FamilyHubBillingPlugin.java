@@ -46,10 +46,17 @@ import java.util.List;
  *    is NEVER proof of entitlement on its own.
  *
  * Native review remediation (Codex 20261210, scaffold 34178be):
- *  - N002: a purchase is reserved SYNCHRONOUSLY at method entry (before any async
- *    connection/query work), connection setup is serialized, and only the owning
- *    call releases its slot on every terminal path — so two taps cannot both
- *    launch and callbacks cannot clear another call's slot.
+ *  - N002: the single in-flight purchase() slot is reserved SYNCHRONOUSLY at
+ *    method entry (before any async connection/query), so two taps cannot both
+ *    pass the check. The reservation becomes resolvable ONLY once its billing
+ *    flow has actually launched (a "launched" phase), and the GLOBAL
+ *    onPurchasesUpdated listener resolves it only when an update actually
+ *    correlates to the reserved product — otherwise the update is unrelated and
+ *    the reservation is left intact. Connection setup uses an explicit CONNECTING
+ *    state with queued waiters, so concurrent callers never start competing Play
+ *    connections. The pure decisions live in {@link FamilyHubBillingLogic} and
+ *    are unit-tested in FamilyHubBillingLogicTest. (This corrects the two
+ *    callback-interleaving defects Codex reproduced against 0a5f84b.)
  *  - N003: purchase updates are delivered as a 'purchaseUpdated' EVENT,
  *    independent of the one-shot purchase() promise, and current purchases are
  *    re-queried and emitted on connection and on resume. So a later PENDING ->
@@ -64,59 +71,110 @@ import java.util.List;
  * explicitly OUT OF SCOPE here (enablePrepaidPlans is not set) until the server
  * contract covers them.
  *
- * STATUS: scaffold. NOT yet compiled against the Billing Library or run on a
- * device. Requires `com.android.billingclient:billing:7.1.1` on the classpath
- * (added in app/build.gradle) and the com.android.vending.BILLING permission.
+ * STATUS: compiles against the Billing Library and registers at runtime on a
+ * device (N001 verified on-device 2026-12-10). The purchase and purchaseUpdated
+ * flows (N002/N003 runtime) still require a signed build on a Play
+ * internal-testing track with a licensed tester; they are not yet exercised
+ * end-to-end. Requires `com.android.billingclient:billing:7.1.1` (added in
+ * app/build.gradle) and the com.android.vending.BILLING permission.
  */
 @CapacitorPlugin(name = "FamilyHubBilling")
 public class FamilyHubBillingPlugin extends Plugin {
 
     private BillingClient billingClient;
-    private boolean connected = false;
+
+    /** Connection lifecycle + queued waiters, guarded by `this` (N002). */
+    private FamilyHubBillingLogic.ConnState connState = FamilyHubBillingLogic.ConnState.DISCONNECTED;
+    private final List<ConnectCallback> connectWaiters = new ArrayList<>();
 
     /** Guards the single in-flight purchase() reservation (N002). */
     private final Object purchaseLock = new Object();
 
-    /** The in-flight purchase() call, resolved from onPurchasesUpdated. */
-    private PluginCall pendingPurchase;
+    /** The in-flight purchase() reservation, resolved from onPurchasesUpdated. */
+    private PendingPurchase pending;
+
+    /**
+     * A reserved purchase() call plus the correlation needed to recognise ITS
+     * update among the global onPurchasesUpdated stream. `launched` turns true
+     * only after launchBillingFlow succeeds — before that, any update is unrelated.
+     */
+    private static final class PendingPurchase {
+        final PluginCall call;
+        final String productId;
+        boolean launched;
+
+        PendingPurchase(PluginCall call, String productId) {
+            this.call = call;
+            this.productId = productId;
+        }
+    }
 
     private final PurchasesUpdatedListener purchasesUpdatedListener = (result, purchases) -> {
         int code = result.getResponseCode();
+        boolean isOk = code == BillingClient.BillingResponseCode.OK;
+        boolean isCancel = code == BillingClient.BillingResponseCode.USER_CANCELED;
 
-        // 1. Resolve the one-shot purchase() promise, if a launch is waiting, with
-        // the immediate outcome. Release the slot only for the call that owns it.
-        PluginCall call;
+        // Snapshot the reservation and reduce the SDK purchases to product-id
+        // lists so the correlation decision is pure and testable.
+        PendingPurchase snap;
         synchronized (purchaseLock) {
-            call = pendingPurchase;
-            pendingPurchase = null;
+            snap = pending;
+        }
+        List<List<String>> productsPerPurchase = null;
+        if (purchases != null) {
+            productsPerPurchase = new ArrayList<>();
+            for (Purchase p : purchases) {
+                productsPerPurchase.add(p.getProducts());
+            }
+        }
+        FamilyHubBillingLogic.UpdateDecision decision = FamilyHubBillingLogic.decidePending(
+            isOk, isCancel, productsPerPurchase,
+            snap != null ? snap.productId : null,
+            snap != null && snap.launched);
+
+        // 1. Resolve the one-shot purchase() promise ONLY when the update belongs
+        //    to the launched reservation. An unrelated or pre-launch update leaves
+        //    the reservation intact (the real update arrives later).
+        PluginCall call = null;
+        if (decision.action != FamilyHubBillingLogic.PendingAction.NONE) {
+            synchronized (purchaseLock) {
+                if (pending == snap && pending != null) {
+                    call = pending.call;
+                    pending = null;
+                }
+            }
         }
         if (call != null) {
-            if (code == BillingClient.BillingResponseCode.USER_CANCELED) {
-                JSObject ret = new JSObject();
-                ret.put("cancelled", true);
-                call.resolve(ret);
-            } else if (code != BillingClient.BillingResponseCode.OK
-                    || purchases == null || purchases.size() != 1
-                    || purchases.get(0).getProducts().size() != 1) {
-                // Keep outcomes distinct and never silently take element 0 of a
-                // malformed/multi-item response (Codex note): fail the launch call.
-                call.reject("purchase_failed", String.valueOf(code));
-            } else {
-                Purchase purchase = purchases.get(0);
-                JSObject ret = new JSObject();
-                ret.put("cancelled", false);
-                ret.put("purchaseToken", purchase.getPurchaseToken());
-                ret.put("acknowledged", purchase.isAcknowledged());
-                ret.put("productId", purchase.getProducts().get(0));
-                ret.put("state", purchase.getPurchaseState()); // 1 PURCHASED, 2 PENDING
-                call.resolve(ret);
+            switch (decision.action) {
+                case RESOLVE_CANCELLED: {
+                    JSObject ret = new JSObject();
+                    ret.put("cancelled", true);
+                    call.resolve(ret);
+                    break;
+                }
+                case REJECT_FAILED:
+                    call.reject("purchase_failed", String.valueOf(code));
+                    break;
+                case RESOLVE_SUCCESS: {
+                    Purchase purchase = purchases.get(decision.purchaseIndex);
+                    JSObject ret = new JSObject();
+                    ret.put("cancelled", false);
+                    ret.put("purchaseToken", purchase.getPurchaseToken());
+                    ret.put("acknowledged", purchase.isAcknowledged());
+                    ret.put("productId", purchase.getProducts().get(0));
+                    ret.put("state", purchase.getPurchaseState()); // 1 PURCHASED, 2 PENDING
+                    call.resolve(ret);
+                    break;
+                }
+                default:
+                    break;
             }
         }
 
         // 2. Independently of any waiting promise, emit every purchase as an event
-        // (N003) so later updates and background completions reach the web app,
-        // which verifies each token with the server before entitlement.
-        if (code == BillingClient.BillingResponseCode.OK && purchases != null) {
+        //    (N003) so later updates and background completions reach the web app,
+        //    which verifies each token with the server before entitlement.
+        if (isOk && purchases != null) {
             for (Purchase purchase : purchases) {
                 emitPurchase(purchase);
             }
@@ -275,13 +333,16 @@ public class FamilyHubBillingPlugin extends Plugin {
             return;
         }
         // N002: reserve the single in-flight slot SYNCHRONOUSLY, before any async
-        // connection or product query, so two taps cannot both pass the check.
+        // connection or product query, so two taps cannot both pass the check. The
+        // reservation is NOT yet resolvable — it becomes so only once its flow
+        // actually launches (below), which is what keeps an unrelated update from
+        // consuming it.
         synchronized (purchaseLock) {
-            if (pendingPurchase != null) {
+            if (pending != null) {
                 call.reject("purchase_in_progress");
                 return;
             }
-            pendingPurchase = call;
+            pending = new PendingPurchase(call, productId);
         }
         ensureConnected(new ConnectCallback() {
             @Override
@@ -317,8 +378,16 @@ public class FamilyHubBillingPlugin extends Plugin {
                     BillingResult launch = billingClient.launchBillingFlow(getActivity(), flowParams);
                     if (launch.getResponseCode() != BillingClient.BillingResponseCode.OK) {
                         failPurchase(call, "launch_failed", String.valueOf(launch.getResponseCode()));
+                        return;
                     }
-                    // On success the slot stays reserved; onPurchasesUpdated resolves it.
+                    // Ownership: only now, after a real launch, may an onPurchasesUpdated
+                    // update resolve this reservation (N002). Flip the phase only if we
+                    // still own the slot.
+                    synchronized (purchaseLock) {
+                        if (pending != null && pending.call == call) {
+                            pending.launched = true;
+                        }
+                    }
                 });
             }
 
@@ -342,8 +411,8 @@ public class FamilyHubBillingPlugin extends Plugin {
     /** Release the purchase slot, but only if this call still owns it, then reject. */
     private void failPurchase(PluginCall call, String code, String detail) {
         synchronized (purchaseLock) {
-            if (pendingPurchase == call) {
-                pendingPurchase = null;
+            if (pending != null && pending.call == call) {
+                pending = null;
             }
         }
         call.reject(code, detail);
@@ -435,37 +504,64 @@ public class FamilyHubBillingPlugin extends Plugin {
         void onError(String code);
     }
 
+    /**
+     * Ensure a single shared Play Billing connection, with an explicit CONNECTING
+     * state and queued waiters so concurrent callers never start competing
+     * connections (N002). The admission decision is pure
+     * ({@link FamilyHubBillingLogic#connectGate}); callbacks run OUTSIDE the lock.
+     */
     private void ensureConnected(@NonNull ConnectCallback cb) {
-        // Serialize connection setup so concurrent callers don't start competing
-        // connections or race the `connected` flag (N002).
+        boolean readyNow = false;
         synchronized (this) {
-            if (connected && billingClient.isReady()) {
-                cb.onReady();
-                return;
-            }
-            billingClient.startConnection(new BillingClientStateListener() {
-                @Override
-                public void onBillingSetupFinished(@NonNull BillingResult result) {
-                    if (result.getResponseCode() == BillingClient.BillingResponseCode.OK) {
-                        synchronized (FamilyHubBillingPlugin.this) {
-                            connected = true;
+            FamilyHubBillingLogic.ConnectGate gate =
+                FamilyHubBillingLogic.connectGate(connState, billingClient.isReady());
+            switch (gate) {
+                case READY_NOW:
+                    readyNow = true;
+                    break;
+                case QUEUE:
+                    // A connection attempt is already in flight; just wait for it.
+                    connectWaiters.add(cb);
+                    return;
+                case START_NOW:
+                default:
+                    connectWaiters.add(cb);
+                    connState = FamilyHubBillingLogic.ConnState.CONNECTING;
+                    billingClient.startConnection(new BillingClientStateListener() {
+                        @Override
+                        public void onBillingSetupFinished(@NonNull BillingResult result) {
+                            boolean ok = result.getResponseCode()
+                                == BillingClient.BillingResponseCode.OK;
+                            List<ConnectCallback> toNotify;
+                            synchronized (FamilyHubBillingPlugin.this) {
+                                connState = ok
+                                    ? FamilyHubBillingLogic.ConnState.CONNECTED
+                                    : FamilyHubBillingLogic.ConnState.DISCONNECTED;
+                                toNotify = new ArrayList<>(connectWaiters);
+                                connectWaiters.clear();
+                            }
+                            String code = String.valueOf(result.getResponseCode());
+                            for (ConnectCallback w : toNotify) {
+                                if (ok) {
+                                    w.onReady();
+                                } else {
+                                    w.onError(code);
+                                }
+                            }
                         }
-                        cb.onReady();
-                    } else {
-                        synchronized (FamilyHubBillingPlugin.this) {
-                            connected = false;
-                        }
-                        cb.onError(String.valueOf(result.getResponseCode()));
-                    }
-                }
 
-                @Override
-                public void onBillingServiceDisconnected() {
-                    synchronized (FamilyHubBillingPlugin.this) {
-                        connected = false;
-                    }
-                }
-            });
+                        @Override
+                        public void onBillingServiceDisconnected() {
+                            synchronized (FamilyHubBillingPlugin.this) {
+                                connState = FamilyHubBillingLogic.ConnState.DISCONNECTED;
+                            }
+                        }
+                    });
+                    return;
+            }
+        }
+        if (readyNow) {
+            cb.onReady();
         }
     }
 }

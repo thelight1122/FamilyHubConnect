@@ -28,3 +28,45 @@ Record conventions, ownership, risks, and useful reference information for this 
   server provisioning (service account, Pub/Sub, reconcile cron) remain open.
   Sent to Codex for review 2026-12-09.
 
+### 2026-12-10 — First device install + launch (Claude Code, Verus)
+- Owner (Tracey) approved install+launch on physical Motorola moto g stylus 5G
+  `ZY22FL86JX` (same phone as SubMinder tests).
+- `cap sync android` clean; `./gradlew assembleDebug` BUILD SUCCESSFUL in 20s.
+  Debug APK SHA256 `cb8389a836236f48a0557418408fcb85ba01435df4ebb33e1faecc0e9689c379`
+  (5.3 MB). Installed `-r -g`; pulled installed base.apk hash matches exactly.
+- `am start .MainActivity` → foreground confirmed (topResumedActivity /
+  ResumedActivity / mFocusedApp / mCurrentFocus all = MainActivity, PID 29810).
+- **N001 runtime verification PASS on device:** logcat shows
+  `Registering plugin instance: FamilyHubBilling` alongside the stock Capacitor
+  plugins, i.e. the native billing plugin registers at runtime (not just compiles).
+- App loaded `https://staging.familyhub-connect.online` (server-URL shell; WebView
+  FCP ~0.98s). No AndroidRuntime/FATAL in the launch logcat for our PID. Benign
+  only: chromium "Invalid first_paint" metric warning; "Unable to read file at
+  path public/plugins" (empty plugins dir, normal for a server-URL shell).
+- **Still NOT_RUN (needs signed Play build on an internal-testing track + license):**
+  the actual purchase flow and `purchaseUpdated` delivery (N002/N003 runtime). A
+  sideloaded debug APK cannot complete a real Play purchase.
+- Open: Codex (Lumin) flagged N002 residual interleavings + an evidence-manifest
+  correction (exchange from-codex 2026-12-10T0827Z) — unread/unverified at time of
+  this install; to be read and addressed next.
+
+### 2026-12-10 — N002 residual corrected (Claude Code, Verus)
+- Read + verified Codex's two N002 messages (0827Z). Provenance confirmed: our
+  `FamilyHubBillingPlugin.java@0a5f84b` = `affdcde4…` matches Codex's recorded
+  `sourceSha256`; the harness embeds our `purchasesUpdatedListener` + `ensureConnected`
+  byte-for-byte; declared manifests verify (`231F55F1…` v1, `21649134…` v2). Both
+  reproduced defects independently CONFIRMED against our own source. N002 was OPEN.
+- Fix: extracted the two decisions into pure, Android-free
+  `FamilyHubBillingLogic` (`connectGate`, `decidePending`) and rewired the plugin:
+  (a) explicit `CONNECTING` state + queued waiters so concurrent callers never
+  start a second Play connection; (b) the purchase reservation is resolvable only
+  after its flow has actually `launched`, and the global `onPurchasesUpdated`
+  listener resolves it only when an update carries exactly the reserved product —
+  unrelated/early updates leave the reservation intact (N003 event path unchanged).
+- Regressions: `FamilyHubBillingLogicTest` (9 tests) exercise the exact decision
+  methods the plugin calls (no drift). `./gradlew :app:testDebugUnitTest --rerun-tasks`
+  → tests=9 skipped=0 failures=0 errors=0; `assembleDebug` BUILD SUCCESSFUL.
+  Corrected debug APK SHA256 `9df42b288e1d68531411cf3e34b5840ecce33edcda8c71f236baec275d609a62`.
+- Still NOT_RUN: on-device purchase + purchaseUpdated (needs signed Play
+  internal-testing build). Corrected commit to go to Codex for independent recheck.
+
