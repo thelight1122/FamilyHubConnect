@@ -421,6 +421,16 @@ function fhc_play_apply(PDO $pdo, array $play, string $token, ?array $principal)
     }
 }
 
+// Closed product -> base plan -> offer list. null denotes a purchase without an offer.
+function fhc_play_offer_allowed(array $play, string $product, string $basePlan, mixed $offer): bool
+{
+    if ($product === '' || $basePlan === '' || ($offer !== null && !is_string($offer))) return false;
+    if ($offer !== null && !preg_match('/^[a-z0-9][a-z0-9-]{0,62}$/D', $offer)) return false;
+    $plans = $play['products'][$product] ?? null;
+    $offers = is_array($plans) ? ($plans[$basePlan] ?? null) : null;
+    return is_array($offers) && array_is_list($offers) && in_array($offer, $offers, true);
+}
+
 // Checks one purchase token with Google and records the result (caller holds the lock). $principal is
 // ['family_id', 'user_id'] when a signed-in person asks; null for notifications
 // and reconciliation, which only refresh tokens already on record.
@@ -444,8 +454,8 @@ function fhc_play_apply_locked(PDO $pdo, array $play, string $token, ?array $pri
     if (count($items) !== 1) return ['ok' => false, 'http' => 400, 'error' => 'unexpected_product_cardinality'];
     $productId = (string)($items[0]['productId'] ?? '');
     $basePlan = (string)($items[0]['offerDetails']['basePlanId'] ?? '');
-    $allowed = $play['products'][$productId] ?? null;
-    if (!is_array($allowed) || !in_array($basePlan, $allowed, true)) return ['ok' => false, 'http' => 400, 'error' => 'product_not_allowed'];
+    $offer = $items[0]['offerDetails']['offerId'] ?? null;
+    if (!fhc_play_offer_allowed($play, $productId, $basePlan, $offer)) return ['ok' => false, 'http' => 400, 'error' => 'product_not_allowed'];
 
     $familyId = $row['family_id'] ?? null;
     $purchaser = $row['purchaser_user_id'] ?? null;
@@ -460,9 +470,8 @@ function fhc_play_apply_locked(PDO $pdo, array $play, string $token, ?array $pri
         $l->execute([$ref]);
         $launch = $l->fetch();
         if (!$launch || $launch['family_id'] !== $principal['family_id']) return ['ok' => false, 'http' => 403, 'error' => 'owner_mismatch'];
-        $offer = $items[0]['offerDetails']['offerId'] ?? null;
         if ($launch['product_id'] !== $productId || $launch['base_plan_id'] !== $basePlan
-            || ($launch['offer_id'] !== null && $launch['offer_id'] !== $offer)) {
+            || $launch['offer_id'] !== $offer) {
             return ['ok' => false, 'http' => 400, 'error' => 'launch_mismatch'];
         }
         [$familyId, $purchaser, $launchRef] = [$launch['family_id'], $launch['user_id'], $ref];
@@ -970,9 +979,8 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
             $b = fhc_read_json_body();
             $productId = (string)($b['productId'] ?? '');
             $basePlan = (string)($b['basePlanId'] ?? '');
-            $offerId = isset($b['offerId']) && $b['offerId'] !== null ? (string)$b['offerId'] : null;
-            $allowed = $play['products'][$productId] ?? null;
-            if (!is_array($allowed) || !in_array($basePlan, $allowed, true) || ($offerId !== null && !preg_match('/^[a-z0-9][a-z0-9-]{0,62}$/', $offerId))) {
+            $offerId = $b['offerId'] ?? null;
+            if (!fhc_play_offer_allowed($play, $productId, $basePlan, $offerId)) {
                 fhc_json(400, ['ok' => false, 'error' => 'product_not_allowed']);
             }
             if (!fhc_billing_rate_ok($pdo, $userId, 'launch', 10)) fhc_json(429, ['ok' => false, 'error' => 'rate_limited']);

@@ -22,3 +22,8 @@ Record conventions, ownership, risks, and useful reference information for this 
 - Suites: `child_age_check.sh` (32 checks; starts from the schema without `mariadb114_child_age_check.sql`, seeds old-style child logins, then applies it) and `managed_child.sh` (36 checks; full schema). Shared helpers in `lib.sh`.
 - When adding a `sql/mariadb114_*.sql` file, add it to `BASE_SQL`/`ALL_SQL` in `run.sh` in production order.
 - Not run in CI. `tests/run_tests.php` is the separate SQLite authorization suite.
+
+### 2026-12-10 — Codex isolated Play catalog correction (local candidate)
+- Prepared against server base7e57647519dde566f2b78b75f52db7fc2199114c in G:/AEGIS_COMMERCIAL_APP_REPOS/familyhub-codex-play-server-20261210; shared Verus native/web checkout untouched.
+- Launch and Google verification share a strict nested product/base-plan/offer predicate. null means no offer; launch/verify offer comparison is exact null-or-string equality. Flat legacy config maps fail closed and must be migrated before deploying this candidate. Template remains disabled/empty; no live configuration changed.
+- Existing family ownership, token cardinality, locking, grants, acknowledgement and RTDN paths retained. Pure predicate cases and bounded client recheck pass; full real MariaDB/API Play-suite evidence is recorded separately before handoff. No commit, push, merge, deploy, phone install or Play activation performed.

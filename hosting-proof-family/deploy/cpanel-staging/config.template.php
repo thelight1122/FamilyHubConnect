@@ -61,7 +61,11 @@ return [
     // and the account needs only the Play Console permissions for this app's orders.
     'play' => [
         'package' => '', // e.g. 'online.familyhubconnect.app'
-        'products' => [], // productId => allowed base plan ids, e.g. ['premium_monthly' => ['monthly']]
+        // Closed product => base plan => allowed offer IDs map. null means no offer.
+        // Configure only after the matching Play products/offers are ready:
+        // ['family_hub_premium' => ['premium-monthly' => [null, 'premium-monthly-trial'], 'premium-yearly' => [null]]]
+        // Legacy flat base-plan lists are rejected; no offers are implicitly allowed.
+        'products' => [],
         'service_account_json' => '', // absolute path outside the webroot
         'rtdn' => [
             'audience' => '', // the push endpoint URL set on the Pub/Sub subscription

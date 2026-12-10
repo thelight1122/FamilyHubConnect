@@ -6,16 +6,17 @@ source "$(dirname "$0")/lib.sh"
 G="$FAKE_GOOGLE_DIR"
 FUTURE=2031-01-01T00:00:00Z; LATER=2032-06-01T00:00:00Z; PAST=2020-01-01T00:00:00Z
 uid() { sql "select id from fhc_users where email='$1' or username='$1'"; }
-# gsub TOKEN STATE EXPIRY ACK(0|1) LAUNCHREF [PRODUCT] [BASEPLAN] [LINKED] [ITEMS]
+# gsub TOKEN STATE EXPIRY ACK(0|1) LAUNCHREF [PRODUCT] [BASEPLAN] [LINKED] [ITEMS] [OFFER]
 gsub() {
   php -r '[$_, $dir, $tok, $state, $exp, $ack, $ref, $prod, $base, $linked, $items] = $argv;
     $li = ["productId" => $prod, "expiryTime" => $exp, "offerDetails" => ["basePlanId" => $base]];
+    if (($argv[11] ?? "") !== "") $li["offerDetails"]["offerId"] = $argv[11];
     $s = ["subscriptionState" => "SUBSCRIPTION_STATE_$state",
       "acknowledgementState" => $ack === "1" ? "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED" : "ACKNOWLEDGEMENT_STATE_PENDING",
       "externalAccountIdentifiers" => ["obfuscatedExternalAccountId" => $ref], "lineItems" => array_fill(0, (int)$items, $li)];
     if ($linked !== "") $s["linkedPurchaseToken"] = $linked;
     file_put_contents("$dir/sub_" . hash("sha256", $tok) . ".json", json_encode($s));' \
-    "$G" "$1" "$2" "$3" "$4" "$5" "${6:-premium_monthly}" "${7:-monthly}" "${8:-}" "${9:-1}"
+    "$G" "$1" "$2" "$3" "$4" "$5" "${6:-premium_monthly}" "${7:-monthly}" "${8:-}" "${9:-1}" "${10:-}"
 }
 verify() { req "$1" POST /api/family/billing/play/verify "{\"purchaseToken\":\"$2\"}"; }
 launch() { req "$1" POST /api/family/billing/play/launch "{\"productId\":\"${2:-premium_monthly}\",\"basePlanId\":\"${3:-monthly}\"}"; }
@@ -362,4 +363,50 @@ curl -s -o "$TMPBODY" -X POST "$BASE/api/billing/play/reconcile" -H "X-Reconcile
 check "F004 over repeated runs every seeded unbound row is attended to (no starvation)" 0 "$(sql "select count(*) from fhc_billing_rtdn_inbox where message_id like 'm_bak_%' and attempts = 0")"
 check "F004 unbound rows are retried, not dropped" 250 "$(sql "select count(*) from fhc_billing_rtdn_inbox where message_id like 'm_bak_%' and status = 'unbound'")"
 
+echo "Closed catalog and exact offer binding"
+req catalog1 POST /api/auth/signup '{"email":"bill.catalog1@test.local","password":"parentpass4","displayName":"Dee"}'
+req catalog1 POST /api/family '{"name":"Catalog D","displayName":"Dee"}'
+launch catalog1 family_hub_premium premium-monthly
+check "catalog monthly base launch" 200 "$STATUS"
+REF_D_BASE=$(jget launchRef)
+gsub tok_d_wrongoffer PENDING "$FUTURE" 0 "$REF_D_BASE" family_hub_premium premium-monthly "" 1 premium-monthly-trial
+verify catalog1 tok_d_wrongoffer
+check "null launch cannot match a trial" launch_mismatch "$(jget error)"
+check "mismatch creates no purchase" 0 "$(sql "select count(*) from fhc_play_purchases where token_hash=sha2('tok_d_wrongoffer',256)")"
+gsub tok_d_base PENDING "$FUTURE" 0 "$REF_D_BASE" family_hub_premium premium-monthly
+verify catalog1 tok_d_base
+check "catalog base verifies without offer" pending "$(jget status)"
+req catalog1 POST /api/family/billing/play/launch '{"productId":"family_hub_premium","basePlanId":"premium-monthly","offerId":"premium-monthly-trial"}'
+check "catalog eligible trial launch" 200 "$STATUS"
+REF_D_TRIAL=$(jget launchRef)
+gsub tok_d_trialbase PENDING "$FUTURE" 0 "$REF_D_TRIAL" family_hub_premium premium-monthly
+verify catalog1 tok_d_trialbase
+check "trial launch cannot match base" launch_mismatch "$(jget error)"
+gsub tok_d_trial PENDING "$FUTURE" 0 "$REF_D_TRIAL" family_hub_premium premium-monthly "" 1 premium-monthly-trial
+verify catalog1 tok_d_trial
+check "matching trial verifies" pending "$(jget status)"
+req catalog1 POST /api/family/billing/play/launch '{"productId":"family_hub_premium","basePlanId":"premium-monthly","offerId":"unlisted-offer"}'
+check "unlisted offer rejected at launch" product_not_allowed "$(jget error)"
+gsub tok_d_unlisted PENDING "$FUTURE" 0 "$REF_D_BASE" family_hub_premium premium-monthly "" 1 unlisted-offer
+verify catalog1 tok_d_unlisted
+check "unlisted offer rejected at verify" product_not_allowed "$(jget error)"
+req catalog1 POST /api/family/billing/play/launch '{"productId":"family_hub_premium","basePlanId":"premium-yearly","offerId":"premium-monthly-trial"}'
+check "monthly trial cannot be used for yearly" product_not_allowed "$(jget error)"
+launch catalog1 family_hub_premium premium-yearly
+check "catalog yearly base launch" 200 "$STATUS"
+REF_D_YEAR=$(jget launchRef)
+gsub tok_d_year PENDING "$FUTURE" 0 "$REF_D_YEAR" family_hub_premium premium-yearly
+verify catalog1 tok_d_year
+check "yearly base verifies" pending "$(jget status)"
+verify a2 tok_d_trial
+check "catalog trial retains family binding" token_bound_elsewhere "$(jget error)"
+gsub tok_d_two PENDING "$FUTURE" 0 "$REF_D_BASE" family_hub_premium premium-monthly "" 2
+verify catalog1 tok_d_two
+check "catalog retains cardinality guard" unexpected_product_cardinality "$(jget error)"
+req catalog1 POST /api/family/billing/play/launch '{"productId":"family_hub_premium","basePlanId":"premium-monthly","offerId":false}'
+check "non-string offer is rejected" product_not_allowed "$(jget error)"
+gsub tok_d_trial ACTIVE "$FUTURE" 0 "$REF_D_TRIAL" family_hub_premium premium-monthly "" 1 premium-monthly-trial
+verify catalog1 tok_d_trial
+check "active allowed trial grants" granted "$(jget status)"
+check "active allowed trial acknowledged after persist" 1 "$(acks tok_d_trial)"
 finish

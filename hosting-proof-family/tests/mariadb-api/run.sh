@@ -89,7 +89,7 @@ return [
   'storage' => ['private_media_root' => '$MEDIA_FOR_PHP', 'max_upload_bytes' => 200000],
   'app_origin' => 'https://staging.test',
   'ai' => ['url' => 'http://127.0.0.1:$AI_PORT', 'model' => 'gemma3:1b', 'token' => 'test-token', 'timeout_sec' => 10],
-  'play' => ['package' => 'online.familyhubconnect.app', 'products' => ['premium_monthly' => ['monthly'], 'premium_yearly' => ['yearly']],
+  'play' => ['package' => 'online.familyhubconnect.app', 'products' => ['premium_monthly' => ['monthly' => [null]], 'premium_yearly' => ['yearly' => [null]], 'family_hub_premium' => ['premium-monthly' => [null, 'premium-monthly-trial'], 'premium-yearly' => [null]]],
     'service_account_json' => '$GOOGLE_FOR_PHP/sa.json', 'api_base' => 'http://127.0.0.1:$GOOGLE_PORT', 'token_url' => 'http://127.0.0.1:$GOOGLE_PORT/token',
     'rtdn' => ['audience' => '$RTDN_AUDIENCE', 'push_email' => 'push@test.iam.gserviceaccount.com', 'certs_url' => 'http://127.0.0.1:$GOOGLE_PORT/certs'],
     'reconcile_key' => '$RECONCILE_KEY', 'lock_wait_sec' => 1],
