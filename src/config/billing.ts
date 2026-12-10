@@ -1,17 +1,24 @@
 /*
  * Family Hub subscription catalog (client-side display config).
  *
- * The SERVER's `play.products` config (productId -> allowed basePlanIds) is
- * authoritative; a launch for a product/base-plan the server does not allow is
- * rejected with product_not_allowed. This file only decides what the web app
- * OFFERS to show, and the IDs here must match the server config and the Play
- * Console products once those exist.
+ * The SERVER's `play.products` allow-list — a closed map
+ * {productId -> {basePlanId -> [offerId]}} — is authoritative; a launch for a
+ * tuple the server does not allow is rejected with product_not_allowed. This
+ * file only decides what the web app OFFERS to show, and the IDs here MUST match
+ * the server allow-list and the Play Console products exactly.
  *
- * The defaults below are PLACEHOLDERS. They are safe: with no real Play products
- * the native getSubscriptions() returns nothing and a launch for an unknown
- * product is refused server-side, so the Subscription page simply shows the
- * labels and a "not yet available" state. Replace them (or set
- * VITE_BILLING_CATALOG to a JSON array of the same shape) before any live use.
+ * Final catalog (locked 2026-12-10): one subscription product with a monthly and
+ * a yearly base plan, flat price for the whole family. Intended prices — set in
+ * Play Console, surfaced to the app via getSubscriptions at runtime:
+ *   premium-monthly : $9.99 / month   (offer premium-monthly-trial: 7-day free trial)
+ *   premium-yearly  : $99.99 / year   (~2 months free)
+ * Prices are NEVER hardcoded here; the UI shows them only once Google Play
+ * returns them. Until the store products are live, getSubscriptions() returns
+ * nothing, so the Subscription page shows the plan labels with a neutral
+ * "prices load from Google Play" notice and keeps Subscribe disabled.
+ *
+ * VITE_BILLING_CATALOG may override this catalog with a JSON array of the same
+ * shape (e.g. for a staging product set) without a code change.
  */
 
 export interface BillingPlanConfig {
@@ -27,18 +34,18 @@ export interface BillingPlanConfig {
   blurb?: string;
 }
 
-const PLACEHOLDER_CATALOG: BillingPlanConfig[] = [
+const DEFAULT_CATALOG: BillingPlanConfig[] = [
   {
     productId: 'family_hub_premium',
     basePlanId: 'premium-monthly',
     label: 'Family Hub Premium — Monthly',
-    blurb: 'Placeholder plan. Real product/base-plan IDs must be set in Play Console and the server play.products config.',
+    blurb: 'Your whole family, one price. Billed monthly, cancel anytime.',
   },
   {
     productId: 'family_hub_premium',
     basePlanId: 'premium-yearly',
     label: 'Family Hub Premium — Yearly',
-    blurb: 'Placeholder plan. Real product/base-plan IDs must be set in Play Console and the server play.products config.',
+    blurb: 'Best value — about two months free. Billed yearly.',
   },
 ];
 
@@ -60,8 +67,5 @@ function parseEnvCatalog(): BillingPlanConfig[] | null {
 
 const envCatalog = parseEnvCatalog();
 
-/** The plans to display, from VITE_BILLING_CATALOG if set, else placeholders. */
-export const billingCatalog: BillingPlanConfig[] = envCatalog ?? PLACEHOLDER_CATALOG;
-
-/** True while the placeholder catalog is in use (nothing real configured yet). */
-export const billingCatalogIsPlaceholder = envCatalog === null;
+/** The plans to display, from VITE_BILLING_CATALOG if set, else the default catalog. */
+export const billingCatalog: BillingPlanConfig[] = envCatalog ?? DEFAULT_CATALOG;

@@ -3,7 +3,7 @@ import useAuth from '../../context/useAuth';
 import useBilling from '../../hooks/useBilling';
 import useToast from '../../hooks/useToast';
 import Toast from '../../components/Toast';
-import { billingCatalog, billingCatalogIsPlaceholder } from '../../config/billing';
+import { billingCatalog } from '../../config/billing';
 import { describeOffer, selectOffer } from '../../lib/billing';
 import { paths } from '../../config/routes';
 
@@ -93,10 +93,12 @@ export default function SubscriptionPage() {
         </div>
       </div>
 
-      {billingCatalogIsPlaceholder && (
+      {/* Pre-live notice: in the Android app but the store products aren't live
+          yet, so Google Play has returned no prices. */}
+      {isAdult && native && !loading && offers.length === 0 && (
         <div className="playful-card p-4 border-amber-200 bg-amber-50">
           <p className="text-xs font-bold text-amber-700">
-            Plans shown below are placeholders. Real pricing appears once the store products are configured.
+            Pricing loads from Google Play and will appear here once the store listing is live.
           </p>
         </div>
       )}

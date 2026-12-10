@@ -72,3 +72,25 @@ N002-R1, is native — fixed on `candidate/android-capacitor` @ 83cb477).
 - Verified: `node --test src/**/*.test.ts` 31/0 (was 19/0), `tsc --noEmit` clean,
   scoped ESLint clean, `vite build` OK. NOT_RUN: real purchase (needs signed
   Play internal-testing build). For Codex re-review before any merge.
+
+### 2026-12-10 — Subscription catalog LOCKED + Play Console setup doc (Claude Code, Verus)
+Tracey locked pricing: flat per family (unlimited members), $9.99/mo, $99.99/yr
+(~2 months free), 7-day free trial on monthly. IDs unchanged (already real):
+product `family_hub_premium`; base plans `premium-monthly` (P1M) / `premium-yearly`
+(P1Y); trial offer `premium-monthly-trial`.
+- `config/billing.ts`: PLACEHOLDER_CATALOG -> real DEFAULT_CATALOG with final
+  labels/blurbs; prices are NOT hardcoded (read from Google Play at runtime).
+  Removed `billingCatalogIsPlaceholder` (catalog is now the real one).
+- `SubscriptionPage.jsx`: replaced the config placeholder banner with a runtime
+  pre-live notice (native + no offers resolved + not loading) — "Pricing loads
+  from Google Play once the store listing is live."
+- New `docs/play-console-subscription-setup.md`: exact Console field values,
+  matching server `play.products` allow-list, staging VITE_BILLING_CATALOG JSON,
+  go-live gates (signed AAB on Internal testing; Tracey holds keystore).
+- Server allow-list to send Codex: family_hub_premium -> { premium-monthly:
+  [null, premium-monthly-trial], premium-yearly: [null] }.
+- Verified: node --test 31/0, tsc clean, scoped ESLint clean, vite build OK.
+- Roadmap note (NOT built this turn): reloadable cards / digital wallet / family
+  banking money-loading = separate Stripe feature (sandbox up, service applied).
+  Real-money/stored-value must NOT use Play Billing (Play policy) — Stripe is the
+  required separate rail. To surface in-app as "coming soon" (placement TBD).
