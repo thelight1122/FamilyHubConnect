@@ -16,8 +16,15 @@ export default function MorePage() {
   const [toast, showToast] = useToast();
 
   const handleLogout = async () => {
-    await logout();
-    navigate(paths.login);
+    // F003: only leave for the login screen once the server confirms sign-out.
+    // If it could not be confirmed (e.g. Child mode, offline), the session is
+    // still live — tell the person instead of pretending they are signed out.
+    const result = await logout();
+    if (result?.ok) {
+      navigate(paths.login);
+    } else {
+      showToast(result?.message || 'Could not sign out. Please try again.');
+    }
   };
 
   const handleAccountAction = (item) => {

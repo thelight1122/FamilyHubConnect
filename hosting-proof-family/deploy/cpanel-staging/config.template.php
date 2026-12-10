@@ -56,6 +56,23 @@ return [
         'token' => '', // optional: sent as "Authorization: Bearer <token>" to a proxy in front of Ollama
         'timeout_sec' => 60,
     ],
+    // Google Play subscriptions. Leave out (or leave 'package' empty) to keep billing off.
+    // The service account key file must live OUTSIDE the webroot, readable only by PHP,
+    // and the account needs only the Play Console permissions for this app's orders.
+    'play' => [
+        'package' => '', // e.g. 'online.familyhubconnect.app'
+        // Closed product => base plan => allowed offer IDs map. null means no offer.
+        // Configure only after the matching Play products/offers are ready:
+        // ['family_hub_premium' => ['premium-monthly' => [null, 'premium-monthly-trial'], 'premium-yearly' => [null]]]
+        // Legacy flat base-plan lists are rejected; no offers are implicitly allowed.
+        'products' => [],
+        'service_account_json' => '', // absolute path outside the webroot
+        'rtdn' => [
+            'audience' => '', // the push endpoint URL set on the Pub/Sub subscription
+            'push_email' => '', // the push subscription's service account email
+        ],
+        'reconcile_key' => '', // 32+ random characters, sent by the daily cron as X-Reconcile-Key
+    ],
     'staging_access' => [
         // Server-controlled synthetic test cohort only; no unrestricted public paywall bypass
         'allowlist_emails' => [],
