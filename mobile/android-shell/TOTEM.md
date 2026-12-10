@@ -99,3 +99,21 @@ Record conventions, ownership, risks, and useful reference information for this 
   --rerun-tasks` → 14/0; `assembleDebug` BUILD SUCCESSFUL. APK SHA256
   `5f883d93adc7004fd698d4459705586998efa02776386390832236e2dc98c262`.
 
+
+### 2026-12-10 — Codex recheck fix N002-R2: generation-scoped connect callbacks
+Codex recheck (REVIEW.md sha 7d2ba44a…1280a28) found Connection had no attempt
+identity: a delayed setupFinished/disconnected from a superseded attempt could
+settle (or change the state of) a newer attempt's waiters.
+- FamilyHubBillingLogic.Connection now carries a `generation` (bumped on each
+  START_NOW). `request` returns `Admission{gate, generation}`; `setupFinished(gen,
+  ok)` and `disconnected(gen)` ignore a callback whose gen != current (and
+  setupFinished also requires state==CONNECTING; disconnected requires
+  state!=DISCONNECTED). FamilyHubBillingPlugin.ensureConnected tags each attempt's
+  BillingClientStateListener with `final long gen = admission.generation` and
+  passes it back in both callbacks.
+- Tests: 5 Connection tests updated to the Admission API; +1 N002-R2 test proving a
+  stale attempt-0 setup can't drain attempt-1's waiter and a stale attempt-0
+  disconnect can't drop a connected attempt-1. Total 15 (was 14).
+- Verified: ./gradlew :app:testDebugUnitTest --rerun-tasks -> BUILD SUCCESSFUL,
+  FamilyHubBillingLogicTest tests=15 skipped=0 failures=0 errors=0; :app:assembleDebug
+  BUILD SUCCESSFUL, APK sha a96a3ef0fcd4eadda387b9f29c9746ed164d67b4a8883eb418803ab049918ac4.

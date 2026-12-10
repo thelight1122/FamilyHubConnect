@@ -1,6 +1,7 @@
 package online.familyhubconnect.app;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotEquals;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -114,23 +115,25 @@ public class FamilyHubBillingLogicTest {
         assertEquals(PendingAction.REJECT_FAILED, d.action);
     }
 
-    // --- Connection state machine (N002 serialized setup + N002-R1 disconnect) ---
+    // --- Connection state machine (N002 serialized setup + N002-R1 disconnect
+    //     + N002-R2 generation-scoped callbacks) ------------------------------
 
     /** Second caller queues instead of starting a second connection; setup drains both. */
     @Test
     public void connectionSerializesSetupAndDrainsOnSuccess() {
         Connection<String> c = new Connection<>();
-        assertEquals(ConnectGate.START_NOW, c.request("a", false));
+        Connection.Admission a = c.request("a", false);
+        assertEquals(ConnectGate.START_NOW, a.gate);
         assertEquals(ConnState.CONNECTING, c.state());
-        assertEquals(ConnectGate.QUEUE, c.request("b", false));
+        assertEquals(ConnectGate.QUEUE, c.request("b", false).gate);
         assertEquals(2, c.waiterCount());
 
-        assertEquals(Arrays.asList("a", "b"), c.setupFinished(true));
+        assertEquals(Arrays.asList("a", "b"), c.setupFinished(a.generation, true));
         assertEquals(ConnState.CONNECTED, c.state());
         assertEquals(0, c.waiterCount());
 
         // Connected + ready: next caller runs immediately, nothing queued.
-        assertEquals(ConnectGate.READY_NOW, c.request("c", true));
+        assertEquals(ConnectGate.READY_NOW, c.request("c", true).gate);
         assertEquals(0, c.waiterCount());
     }
 
@@ -138,8 +141,8 @@ public class FamilyHubBillingLogicTest {
     @Test
     public void connectionSetupFailureSettlesWaiters() {
         Connection<String> c = new Connection<>();
-        c.request("a", false);
-        assertEquals(Arrays.asList("a"), c.setupFinished(false));
+        Connection.Admission a = c.request("a", false);
+        assertEquals(Arrays.asList("a"), c.setupFinished(a.generation, false));
         assertEquals(ConnState.DISCONNECTED, c.state());
     }
 
@@ -147,9 +150,9 @@ public class FamilyHubBillingLogicTest {
     @Test
     public void connectionDisconnectDuringSetupSettlesWaiters() {
         Connection<String> c = new Connection<>();
-        c.request("a", false);
+        Connection.Admission a = c.request("a", false);
         c.request("b", false);
-        assertEquals(Arrays.asList("a", "b"), c.disconnected());
+        assertEquals(Arrays.asList("a", "b"), c.disconnected(a.generation));
         assertEquals(ConnState.DISCONNECTED, c.state());
         assertEquals(0, c.waiterCount());
     }
@@ -158,9 +161,9 @@ public class FamilyHubBillingLogicTest {
     @Test
     public void connectionReconnectsAfterDisconnect() {
         Connection<String> c = new Connection<>();
-        c.request("a", false);
-        c.disconnected();
-        assertEquals(ConnectGate.START_NOW, c.request("b", false));
+        Connection.Admission a = c.request("a", false);
+        c.disconnected(a.generation);
+        assertEquals(ConnectGate.START_NOW, c.request("b", false).gate);
         assertEquals(ConnState.CONNECTING, c.state());
     }
 
@@ -168,10 +171,42 @@ public class FamilyHubBillingLogicTest {
     @Test
     public void connectionStaleSetupAfterDisconnectSettlesNothing() {
         Connection<String> c = new Connection<>();
-        c.request("a", false);
-        assertEquals(Arrays.asList("a"), c.disconnected());
+        Connection.Admission a = c.request("a", false);
+        assertEquals(Arrays.asList("a"), c.disconnected(a.generation));
         // Late onBillingSetupFinished for the lost attempt: no waiters remain.
-        assertEquals(0, c.setupFinished(true).size());
+        assertEquals(0, c.setupFinished(a.generation, true).size());
+    }
+
+    /**
+     * N002-R2: a delayed setup/disconnect callback from a SUPERSEDED attempt must
+     * never settle, or change the state of, a newer attempt's waiters.
+     */
+    @Test
+    public void connectionStaleCallbackCannotTouchNewerAttempt() {
+        Connection<String> c = new Connection<>();
+        // attempt 0: A queued, then the service drops -> A settled, attempt closed.
+        Connection.Admission a0 = c.request("A", false);
+        assertEquals(ConnectGate.START_NOW, a0.gate);
+        assertEquals(Arrays.asList("A"), c.disconnected(a0.generation));
+
+        // attempt 1: B starts a fresh connection with a NEW generation.
+        Connection.Admission a1 = c.request("B", false);
+        assertEquals(ConnectGate.START_NOW, a1.gate);
+        assertNotEquals(a0.generation, a1.generation);
+        assertEquals(ConnState.CONNECTING, c.state());
+
+        // A delayed setupFinished(OK) from attempt 0 must NOT drain B or connect.
+        assertEquals(0, c.setupFinished(a0.generation, true).size());
+        assertEquals(ConnState.CONNECTING, c.state());
+        assertEquals(1, c.waiterCount());
+
+        // attempt 1's own setup drains B.
+        assertEquals(Arrays.asList("B"), c.setupFinished(a1.generation, true));
+        assertEquals(ConnState.CONNECTED, c.state());
+
+        // A stale disconnect from attempt 0 must not disturb connected attempt 1.
+        assertEquals(0, c.disconnected(a0.generation).size());
+        assertEquals(ConnState.CONNECTED, c.state());
     }
 
     private static List<List<String>> oneProduct(String productId) {

@@ -64,36 +64,79 @@ final class FamilyHubBillingLogic {
      * N002-R1: {@link #disconnected} drains and returns the queued waiters so the
      * plugin can settle them with a retryable error — a connection lost DURING
      * setup must not strand a queued caller (and its purchase reservation) forever.
+     *
+     * N002-R2: every connection attempt has a GENERATION. {@link #request} returns
+     * the generation it starts (on START_NOW); the plugin tags that attempt's SDK
+     * listener with it and passes it back into {@link #setupFinished} / {@link
+     * #disconnected}. A callback whose generation is not the current one is STALE
+     * (its attempt was already settled and a newer one has begun) and is ignored —
+     * so a delayed setup/disconnect callback from a previous attempt can never
+     * settle, or change the state of, a newer attempt's waiters.
      */
     static final class Connection<W> {
         private ConnState state = ConnState.DISCONNECTED;
         private final java.util.List<W> waiters = new java.util.ArrayList<>();
+        /** Id of the latest connection attempt; bumped on each START_NOW. */
+        private long generation = 0L;
+
+        /** The gate decision plus, for START_NOW, the generation that attempt owns. */
+        static final class Admission {
+            final ConnectGate gate;
+            /** The attempt generation to tag the SDK listener with (START_NOW). */
+            final long generation;
+
+            Admission(ConnectGate gate, long generation) {
+                this.gate = gate;
+                this.generation = generation;
+            }
+        }
 
         /**
          * Decide what a caller does and enqueue it when it must wait. On QUEUE or
-         * START_NOW the waiter is enqueued; START_NOW also moves to CONNECTING, so
-         * the caller must then start exactly one SDK connection. READY_NOW does not
-         * enqueue (the caller runs immediately).
+         * START_NOW the waiter is enqueued; START_NOW also moves to CONNECTING and
+         * begins a NEW generation, so the caller must then start exactly one SDK
+         * connection and tag its listener with {@link Admission#generation}.
+         * READY_NOW does not enqueue (the caller runs immediately).
          */
-        synchronized ConnectGate request(W waiter, boolean clientReady) {
+        synchronized Admission request(W waiter, boolean clientReady) {
             ConnectGate gate = connectGate(state, clientReady);
-            if (gate == ConnectGate.READY_NOW) return gate;
+            if (gate == ConnectGate.READY_NOW) return new Admission(gate, generation);
             waiters.add(waiter);
-            if (gate == ConnectGate.START_NOW) state = ConnState.CONNECTING;
-            return gate;
+            if (gate == ConnectGate.START_NOW) {
+                state = ConnState.CONNECTING;
+                generation++;
+            }
+            return new Admission(gate, generation);
         }
 
-        /** Setup finished: set terminal state and return the waiters to notify (cleared). */
-        synchronized java.util.List<W> setupFinished(boolean ok) {
+        /**
+         * Setup finished for attempt {@code gen}: set terminal state and return the
+         * waiters to notify (cleared). A stale generation, or a non-CONNECTING state
+         * (already settled), is ignored and drains nothing.
+         */
+        synchronized java.util.List<W> setupFinished(long gen, boolean ok) {
+            if (gen != generation || state != ConnState.CONNECTING) {
+                return new java.util.ArrayList<>();
+            }
             state = ok ? ConnState.CONNECTED : ConnState.DISCONNECTED;
-            java.util.List<W> drained = new java.util.ArrayList<>(waiters);
-            waiters.clear();
-            return drained;
+            return drainWaiters();
         }
 
-        /** Connection lost: go DISCONNECTED and return the waiters to settle (cleared). */
-        synchronized java.util.List<W> disconnected() {
+        /**
+         * Connection lost on attempt {@code gen}: go DISCONNECTED and return the
+         * waiters to settle (cleared). Honoured for the current attempt whether it
+         * was still CONNECTING or already CONNECTED; a stale generation, or an
+         * already-DISCONNECTED state, is ignored and drains nothing.
+         */
+        synchronized java.util.List<W> disconnected(long gen) {
+            if (gen != generation || state == ConnState.DISCONNECTED) {
+                return new java.util.ArrayList<>();
+            }
             state = ConnState.DISCONNECTED;
+            return drainWaiters();
+        }
+
+        private java.util.List<W> drainWaiters() {
             java.util.List<W> drained = new java.util.ArrayList<>(waiters);
             waiters.clear();
             return drained;
@@ -105,6 +148,10 @@ final class FamilyHubBillingLogic {
 
         synchronized int waiterCount() {
             return waiters.size();
+        }
+
+        synchronized long generation() {
+            return generation;
         }
     }
 

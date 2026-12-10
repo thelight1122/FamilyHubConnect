@@ -511,8 +511,9 @@ public class FamilyHubBillingPlugin extends Plugin {
      * ({@link FamilyHubBillingLogic#connectGate}); callbacks run OUTSIDE the lock.
      */
     private void ensureConnected(@NonNull ConnectCallback cb) {
-        FamilyHubBillingLogic.ConnectGate gate = connection.request(cb, billingClient.isReady());
-        switch (gate) {
+        FamilyHubBillingLogic.Connection.Admission admission =
+            connection.request(cb, billingClient.isReady());
+        switch (admission.gate) {
             case READY_NOW:
                 cb.onReady();
                 return;
@@ -521,13 +522,17 @@ public class FamilyHubBillingPlugin extends Plugin {
                 return;
             case START_NOW:
             default:
+                // N002-R2: tag this attempt's listener with its generation so a
+                // delayed callback from a superseded attempt is ignored and cannot
+                // settle a newer attempt's waiters.
+                final long gen = admission.generation;
                 billingClient.startConnection(new BillingClientStateListener() {
                     @Override
                     public void onBillingSetupFinished(@NonNull BillingResult result) {
                         boolean ok = result.getResponseCode()
                             == BillingClient.BillingResponseCode.OK;
                         String code = String.valueOf(result.getResponseCode());
-                        for (ConnectCallback w : connection.setupFinished(ok)) {
+                        for (ConnectCallback w : connection.setupFinished(gen, ok)) {
                             if (ok) {
                                 w.onReady();
                             } else {
@@ -542,8 +547,9 @@ public class FamilyHubBillingPlugin extends Plugin {
                         // queued callers. Settle each with a retryable error so a
                         // purchase reservation is released (via failPurchase in the
                         // callback) and the JS busy state clears; the next request
-                        // starts a fresh connection.
-                        for (ConnectCallback w : connection.disconnected()) {
+                        // starts a fresh connection. N002-R2: scoped to this attempt's
+                        // generation, so a stale disconnect cannot drain a newer attempt.
+                        for (ConnectCallback w : connection.disconnected(gen)) {
                             w.onError("disconnected");
                         }
                     }
