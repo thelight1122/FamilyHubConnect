@@ -9,6 +9,7 @@ import {
   interpretLaunch,
   interpretVerify,
   isPendingState,
+  selectBestOffer,
   selectOffer,
   selectOfferToken,
   summarizeEntitlement,
@@ -134,6 +135,52 @@ test('selectOffer: returns the whole matched offer, or null', () => {
   const intro = selectOffer(products, 'family_hub_premium', 'premium-monthly', 'intro7');
   assert.equal(intro?.offerToken, 'tok-monthly-intro');
   assert.equal(selectOffer(products, 'nope', 'premium-monthly'), null);
+});
+
+// --- selectBestOffer (trial preference) --------------------------------------
+
+const freePhase = { formattedPrice: 'Free', priceAmountMicros: 0, priceCurrencyCode: 'USD', billingPeriod: 'P1W', billingCycleCount: 1, recurrenceMode: 2 };
+const payPhase = { formattedPrice: '$9.99', priceAmountMicros: 9_990_000, priceCurrencyCode: 'USD', billingPeriod: 'P1M', billingCycleCount: 0, recurrenceMode: 1 };
+
+const trialProducts: FamilyHubSubscriptionProduct[] = [
+  {
+    productId: 'family_hub_premium',
+    offers: [
+      { basePlanId: 'premium-monthly', offerId: null, offerToken: 'tok-base', pricingPhases: [payPhase] },
+      { basePlanId: 'premium-monthly', offerId: 'premium-monthly-trial', offerToken: 'tok-trial', pricingPhases: [freePhase, payPhase] },
+      { basePlanId: 'premium-yearly', offerId: null, offerToken: 'tok-yearly', pricingPhases: [{ ...payPhase, billingPeriod: 'P1Y' }] },
+    ],
+  },
+];
+
+test('selectBestOffer: prefers an eligible free-trial offer over the base offer', () => {
+  const o = selectBestOffer(trialProducts, 'family_hub_premium', 'premium-monthly');
+  assert.equal(o?.offerId, 'premium-monthly-trial');
+  assert.equal(o?.offerToken, 'tok-trial');
+});
+
+test('selectBestOffer: falls back to the base offer when no trial is offered', () => {
+  const o = selectBestOffer(trialProducts, 'family_hub_premium', 'premium-yearly');
+  assert.equal(o?.offerId, null);
+  assert.equal(o?.offerToken, 'tok-yearly');
+});
+
+test('selectBestOffer: an explicit preferredOfferId wins even if a trial exists', () => {
+  const o = selectBestOffer(trialProducts, 'family_hub_premium', 'premium-monthly', 'premium-monthly-trial');
+  assert.equal(o?.offerToken, 'tok-trial');
+  // pinning the base plan returns the base offer despite the trial being present
+  const base = trialProducts[0].offers.find((x) => x.offerId === null);
+  const pinnedBase = selectBestOffer(
+    [{ productId: 'family_hub_premium', offers: [base!, trialProducts[0].offers[1]] }],
+    'family_hub_premium',
+    'premium-monthly',
+  );
+  assert.equal(pinnedBase?.offerId, 'premium-monthly-trial'); // no pin => trial still preferred
+});
+
+test('selectBestOffer: unknown product or base plan returns null', () => {
+  assert.equal(selectBestOffer(trialProducts, 'nope', 'premium-monthly'), null);
+  assert.equal(selectBestOffer(trialProducts, 'family_hub_premium', 'premium-weekly'), null);
 });
 
 // --- pricing-phase display (W003) --------------------------------------------

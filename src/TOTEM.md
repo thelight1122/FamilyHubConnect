@@ -105,3 +105,18 @@ only — no inputs, collects nothing, no Stripe code added.
   encoding/line-endings are preserved. Do NOT open it with a UTF-8-only writer.
 - `pages/more/SubscriptionPage.jsx`: matching teaser card after the plans list.
 - Verified: scoped ESLint clean, vite build OK, unit 31/0 (unchanged).
+
+### 2026-12-10 — Trial-offer selection + "request a feature" button (Claude Code, Verus)
+- **Trial preference.** New pure `selectBestOffer` in billingLogic.ts: Google
+  returns only offers the user is eligible for, so when a free-trial offer is
+  present the client prefers it (else base offer, else first). `startPurchase` now
+  resolves the offer BEFORE calling launch and passes the chosen offerId to launch,
+  so the launch ref binds to the exact offer purchased (avoids server
+  launch_mismatch). `launch(plan, offerId, csrf)` signature updated (offerId omitted
+  for base plan). SubscriptionPage display uses selectBestOffer too, so it shows
+  "7-day free trial -> then $9.99/month". 4 new selectBestOffer tests.
+- **Feature-request button.** Adult-only card on MorePage ("Have a feature idea?")
+  linking via mailto: to Features@familyhub-connect.online (subject + body prefilled).
+  Informational, collects nothing on our side; opens the device mail app. Tracey is
+  creating that mailbox. (Child-safety: gated to adults; can open to all if Tracey asks.)
+- Verified: node --test 35/0 (was 31), tsc clean, scoped ESLint clean, vite build OK.

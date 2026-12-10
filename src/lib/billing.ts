@@ -19,7 +19,7 @@ import { getBillingPlugin } from './capacitorBilling';
 import {
   interpretLaunch,
   interpretVerify,
-  selectOfferToken,
+  selectBestOffer,
   summarizeEntitlement,
   type EntitlementResponse,
   type EntitlementSummary,
@@ -42,6 +42,7 @@ export {
   interpretVerify,
   selectOfferToken,
   selectOffer,
+  selectBestOffer,
   describeOffer,
   describePricingPhase,
   isPendingState,
@@ -55,13 +56,19 @@ export async function fetchEntitlement(): Promise<EntitlementSummary> {
   return summarizeEntitlement(data);
 }
 
-async function launch(plan: BillingPlanConfig, csrfToken: string | null): Promise<LaunchDecision> {
+async function launch(
+  plan: BillingPlanConfig,
+  offerId: string | undefined,
+  csrfToken: string | null,
+): Promise<LaunchDecision> {
   const { status, data } = await apiRequest<{ launchRef?: string; error?: string; message?: string }>(
     '/api/family/billing/play/launch',
     {
       method: 'POST',
       csrfToken,
-      body: { productId: plan.productId, basePlanId: plan.basePlanId, offerId: plan.offerId },
+      // offerId is omitted (undefined) for the plain base plan; for the trial it
+      // is the chosen offer, and the server binds the launch ref to it.
+      body: { productId: plan.productId, basePlanId: plan.basePlanId, offerId },
     },
   );
   return interpretLaunch(status, data);
@@ -116,18 +123,21 @@ export async function startPurchase(
   const availability = await plugin.isAvailable().catch(() => ({ available: false, reason: 'error' }));
   if (!availability.available) return { status: 'unavailable', message: availability.reason };
 
-  const launched = await launch(plan, csrfToken);
+  // Resolve the offer FIRST (preferring an eligible free-trial offer), so the
+  // launch ref is bound to the exact offer we will purchase. The server rejects
+  // a purchase whose offer differs from the launch offer (launch_mismatch).
+  const { products } = await plugin.getSubscriptions({ productIds: [plan.productId] });
+  const offer = selectBestOffer(products ?? [], plan.productId, plan.basePlanId, plan.offerId);
+  if (!offer) return { status: 'no_offer' };
+
+  const launched = await launch(plan, offer.offerId ?? undefined, csrfToken);
   if (!launched.ok || !launched.ref) {
     return { status: launched.reason ?? 'launch_failed', message: launched.message };
   }
 
-  const { products } = await plugin.getSubscriptions({ productIds: [plan.productId] });
-  const offerToken = selectOfferToken(products ?? [], plan.productId, plan.basePlanId, plan.offerId);
-  if (!offerToken) return { status: 'no_offer' };
-
   const outcome = await plugin.purchase({
     productId: plan.productId,
-    offerToken,
+    offerToken: offer.offerToken,
     obfuscatedAccountId: launched.ref,
   });
   if (outcome.cancelled) return { status: 'cancelled' };

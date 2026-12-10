@@ -130,6 +130,43 @@ export function selectOfferToken(
   return offer ? offer.offerToken : null;
 }
 
+/**
+ * Pick the BEST offer to present/purchase for a base plan.
+ *
+ * Google Play returns only the offers the signed-in user is ELIGIBLE for, so a
+ * free-trial offer appearing here means this user can still take the trial. We
+ * therefore prefer, in order:
+ *   1. an explicitly pinned offerId (config can force a specific offer);
+ *   2. an offer whose pricing opens with a free phase (the trial) — most
+ *      favourable to an eligible new subscriber;
+ *   3. the plain base-plan offer (offerId === null);
+ *   4. failing all that, the first offer.
+ * Returns null if the product/base plan has no offers for this user.
+ */
+export function selectBestOffer(
+  products: FamilyHubSubscriptionProduct[],
+  productId: string,
+  basePlanId: string,
+  preferredOfferId?: string,
+): FamilyHubSubscriptionOffer | null {
+  const product = products.find((p) => p.productId === productId);
+  if (!product) return null;
+  const candidates = product.offers.filter((o) => o.basePlanId === basePlanId);
+  if (candidates.length === 0) return null;
+
+  if (preferredOfferId != null) {
+    const pinned = candidates.find((o) => o.offerId === preferredOfferId);
+    if (pinned) return pinned;
+  }
+  const withTrial = candidates.find((o) =>
+    o.pricingPhases.some((ph) => !ph.priceAmountMicros || ph.priceAmountMicros === 0),
+  );
+  if (withTrial) return withTrial;
+  const base = candidates.find((o) => o.offerId == null);
+  if (base) return base;
+  return candidates[0];
+}
+
 // --- Pricing-phase display (W003) --------------------------------------------
 //
 // A Play subscription offer carries an ordered list of pricing phases: an

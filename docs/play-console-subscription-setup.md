@@ -80,8 +80,11 @@ different product set without a code change, set `VITE_BILLING_CATALOG` to:
 ```
 
 The free trial surfaces automatically through the monthly base plan's offers at
-runtime. Preferring the trial offer token for an eligible new user (vs. the base
-offer) is a small client follow-up — `selectOffer(..., offerId)` already supports it.
+runtime. The client **prefers the trial offer** for an eligible new user
+(`selectBestOffer`): Google only returns offers the user is eligible for, so when
+the trial offer is present the app selects it, shows "7-day free trial → then
+$9.99/month", and resolves the offer BEFORE calling `launch` so the launch ref is
+bound to the exact offer purchased (avoids server `launch_mismatch`).
 
 ## Go-live gates (not pricing decisions — just required flags/steps)
 1. Merchant/payments profile active; Tax & compliance for subscriptions completed.

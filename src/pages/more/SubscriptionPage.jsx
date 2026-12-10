@@ -4,7 +4,7 @@ import useBilling from '../../hooks/useBilling';
 import useToast from '../../hooks/useToast';
 import Toast from '../../components/Toast';
 import { billingCatalog } from '../../config/billing';
-import { describeOffer, selectOffer } from '../../lib/billing';
+import { describeOffer, selectBestOffer } from '../../lib/billing';
 import { paths } from '../../config/routes';
 
 // Human-readable feedback for each purchase outcome.
@@ -27,7 +27,9 @@ const RESULT_MESSAGE = {
 // offer, not just the first phase. Returns null when the offer is not resolved
 // for this device/account yet (placeholder catalog, or offers not loaded).
 function planPricing(offers, plan) {
-  const offer = selectOffer(offers, plan.productId, plan.basePlanId, plan.offerId);
+  // Show the offer the user would actually get (prefers an eligible free trial),
+  // matching what startPurchase will launch/purchase.
+  const offer = selectBestOffer(offers, plan.productId, plan.basePlanId, plan.offerId);
   if (!offer) return null;
   return { offer, lines: describeOffer(offer.pricingPhases) };
 }
