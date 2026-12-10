@@ -133,3 +133,24 @@ restore + cleanup never ran.
 - Verified: node --test 38/0, tsc clean, scoped ESLint clean, vite build OK.
 - Still open from same recheck: N002-R2 (native generation-scoped callbacks) on
   candidate; server nested-map + null-equality (server branch, Codex's lane).
+
+### 2026-12-10 — PIVOT to consumption-only (Stripe on web), US-first (Claude Code, Verus)
+Tracey decided (after weighing 3 payment rails): single rail = Stripe on the web;
+every app consumption-only; US first. No Play Console products. Play Billing code
+stays in the repo DORMANT (native 258346a, web b394800, server 2a15b5c) for a
+possible regional re-enable later.
+- `pages/more/SubscriptionPage.jsx`: rewritten consumption-only. Removed all in-app
+  purchase UI (Play Subscribe/restore, Play pricing from getSubscriptions,
+  selectBestOffer/describeOffer display, RESULT_MESSAGE). Now shows server-verified
+  entitlement status (provider-neutral wording) + static Premium summary
+  ($9.99/mo, $99.99/yr, 7-day trial). Native (in Android shell): "subscribe/manage
+  on the web at familyhub-connect.online" — NO purchase flow (store policy). Browser:
+  placeholder "online checkout being set up" until the Stripe endpoint lands.
+- `templates/main/MainLayout.jsx`: stopped mounting useBillingLifecycle (no Play
+  purchase listener under consumption-only). Hook file kept, dormant.
+- Entitlement DISPLAY uses the existing provider-agnostic summary (entitled/until/
+  pending), so it's unchanged whether a grant comes from Play or (soon) Stripe — no
+  dependency on Codex's Stripe grant shape.
+- STILL PENDING (Codex lane): server Stripe Checkout + webhook -> entitlement, then
+  wire the browser Stripe button here. Lane split sent to Codex (2026-12-10T233649Z).
+- Verified: ESLint clean, tsc clean, node --test 38/0, vite build OK.
