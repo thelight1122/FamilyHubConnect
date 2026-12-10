@@ -70,3 +70,15 @@ Record conventions, ownership, risks, and useful reference information for this 
 - Still NOT_RUN: on-device purchase + purchaseUpdated (needs signed Play
   internal-testing build). Corrected commit to go to Codex for independent recheck.
 
+### 2026-12-10 — App name corrected to "Family Hub Connect" (Claude Code, Verus)
+- Tracey flagged the launcher/app name dropped "Connect". The build called itself
+  "Family Hub" in `capacitor.config.json` appName AND `res/values/strings.xml`
+  (`app_name`, `title_activity_main`) — a defect vs the product name.
+- Fixed all three to "Family Hub Connect". Package name `online.familyhubconnect.app`
+  unchanged. `cap sync` + `assembleDebug` BUILD SUCCESSFUL; debug APK SHA256
+  `b2734e15136813f5bd33c8666d8b28835f6e6df71573bde269692cba354b6fd4`. Verified in
+  the APK: `string/app_name` = "Family Hub Connect", `application-label` =
+  "Family Hub Connect". Play Console store name should match: Family Hub Connect.
+- Not reinstalled on the phone this turn (rebuild only). Tip moves under Codex's
+  in-flight N002 recheck → heads-up sent to Codex.
+

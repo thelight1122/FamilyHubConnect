@@ -1,6 +1,6 @@
 {
   "appId": "online.familyhubconnect.app",
-  "appName": "Family Hub",
+  "appName": "Family Hub Connect",
   "webDir": "www",
   "server": {
     "url": "https://staging.familyhub-connect.online",
