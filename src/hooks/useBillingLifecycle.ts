@@ -3,9 +3,11 @@ import useAuth from '../context/useAuth';
 import {
   getBillingPlugin,
   isNativePlatform,
+  normalizeListenerHandle,
   restorePurchases,
   verifyPurchaseToken,
 } from '../lib/billing';
+import type { FamilyHubPurchaseUpdate } from '../lib/familyHubBilling';
 
 /**
  * App-level billing lifecycle (W002).
@@ -50,16 +52,19 @@ export default function useBillingLifecycle(): void {
     let cancelled = false;
     let removeHandle: (() => Promise<void>) | null = null;
 
-    plugin
-      .addListener('purchaseUpdated', (update) => {
-        void verifyPurchaseToken(update.purchaseToken, csrfRef.current).catch(() => {
-          /* server verify is the authority; a transient failure is retried on
-             the next purchaseUpdated / resume / restore */
-        });
-      })
-      .then((handle) => {
-        if (cancelled) void handle.remove();
-        else removeHandle = handle.remove;
+    // addListener() returns the handle SYNCHRONOUSLY on the installed bridge (and
+    // a Promise on others); normalizeListenerHandle accepts either, so this never
+    // throws "then is not a function" and the restore + cleanup below always run.
+    const handler = (update: FamilyHubPurchaseUpdate) => {
+      void verifyPurchaseToken(update.purchaseToken, csrfRef.current).catch(() => {
+        /* server verify is the authority; a transient failure is retried on the
+           next purchaseUpdated / resume / restore */
+      });
+    };
+    normalizeListenerHandle(plugin.addListener('purchaseUpdated', handler))
+      .then((remove) => {
+        if (cancelled) void remove();
+        else removeHandle = remove;
       })
       .catch(() => {
         /* listener unavailable; the mount-time reconcile below still runs */

@@ -120,3 +120,16 @@ only — no inputs, collects nothing, no Stripe code added.
   Informational, collects nothing on our side; opens the device mail app. Tracey is
   creating that mailbox. (Child-safety: gated to adults; can open to all if Tracey asks.)
 - Verified: node --test 35/0 (was 31), tsc clean, scoped ESLint clean, vite build OK.
+
+### 2026-12-10 — Codex recheck fix W002-R1 (Claude Code, Verus)
+Codex recheck (REVIEW.md sha 7d2ba44a…1280a28) found the lifecycle listener still
+crashed on-device: the installed native-bridge returns addListener's {remove}
+handle SYNCHRONOUSLY, so `.then()` threw "then is not a function" → effect threw,
+restore + cleanup never ran.
+- Added pure `normalizeListenerHandle(result)` in capacitorBilling.ts: Promise.resolve
+  wraps either a sync handle or a Promise<handle>, returns Promise<removeFn> that
+  tolerates sync/async remove(). useBillingLifecycle uses it — no `.then()` on a raw
+  handle. 3 new tests cover the real sync-handle shape + the Promise fallback.
+- Verified: node --test 38/0, tsc clean, scoped ESLint clean, vite build OK.
+- Still open from same recheck: N002-R2 (native generation-scoped callbacks) on
+  candidate; server nested-map + null-equality (server branch, Codex's lane).

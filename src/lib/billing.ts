@@ -47,7 +47,7 @@ export {
   describePricingPhase,
   isPendingState,
 } from './billingLogic';
-export { getBillingPlugin, isNativePlatform } from './capacitorBilling';
+export { getBillingPlugin, isNativePlatform, normalizeListenerHandle } from './capacitorBilling';
 
 // --- Server calls -------------------------------------------------------------
 

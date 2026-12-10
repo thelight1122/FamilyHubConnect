@@ -51,3 +51,26 @@ export function getBillingPlugin(): FamilyHubBillingPlugin | null {
   }
   return null;
 }
+
+/** The shape of a Capacitor listener handle; remove() may be sync or async. */
+export interface ListenerHandleLike {
+  remove: () => void | Promise<void>;
+}
+
+/**
+ * Normalize the result of a Capacitor `addListener()` call to a
+ * `Promise<removeFn>` (W002-R1).
+ *
+ * The installed native-bridge returns the `{ remove }` handle SYNCHRONOUSLY, not
+ * a Promise — so calling `.then()` on it throws "then is not a function" and
+ * takes the whole effect down with it. Some hosts (and the TS contract) return
+ * `Promise<handle>`. `Promise.resolve()` accepts either, and the returned remove
+ * fn tolerates a sync- or Promise-returning `remove()`, and a missing handle.
+ */
+export function normalizeListenerHandle(
+  result: ListenerHandleLike | Promise<ListenerHandleLike>,
+): Promise<() => Promise<void>> {
+  return Promise.resolve(result).then(
+    (handle) => () => Promise.resolve(handle?.remove?.()).then(() => undefined),
+  );
+}

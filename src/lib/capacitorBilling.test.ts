@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { getBillingPlugin, isNativePlatform } from './capacitorBilling.ts';
+import { getBillingPlugin, isNativePlatform, normalizeListenerHandle } from './capacitorBilling.ts';
 
 // These tests reproduce the real installed native-bridge shape: it exposes
 // plugin instances on `window.Capacitor.Plugins.<Name>` and defines NO
@@ -87,4 +87,35 @@ test('fallback: host without Plugins entry but with registerPlugin still resolve
       assert.equal(askedFor, 'FamilyHubBilling');
     },
   );
+});
+
+// --- normalizeListenerHandle (W002-R1) ---------------------------------------
+// The installed native-bridge returns the {remove} handle SYNCHRONOUSLY (not a
+// Promise). normalizeListenerHandle must accept that shape AND the Promise shape.
+
+test('W002-R1: a SYNCHRONOUS {remove} handle (installed bridge shape) normalizes', async () => {
+  let removed = 0;
+  const syncHandle = { remove: () => { removed += 1; } };
+  // Directly (no await) this is NOT a Promise — the old .then() path would throw here.
+  const remove = await normalizeListenerHandle(syncHandle);
+  assert.equal(typeof remove, 'function');
+  assert.equal(removed, 0);
+  await remove();
+  assert.equal(removed, 1);
+});
+
+test('normalizeListenerHandle: a Promise<handle> (other hosts / TS contract) normalizes', async () => {
+  let removed = 0;
+  const promised = Promise.resolve({ remove: () => { removed += 1; } });
+  const remove = await normalizeListenerHandle(promised);
+  await remove();
+  assert.equal(removed, 1);
+});
+
+test('normalizeListenerHandle: an async remove() is awaited', async () => {
+  let removed = 0;
+  const handle = { remove: () => { removed += 1; return Promise.resolve(); } };
+  const remove = await normalizeListenerHandle(handle);
+  await remove();
+  assert.equal(removed, 1);
 });
