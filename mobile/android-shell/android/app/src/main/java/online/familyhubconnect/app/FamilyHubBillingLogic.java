@@ -54,6 +54,60 @@ final class FamilyHubBillingLogic {
         return ConnectGate.START_NOW;
     }
 
+    /**
+     * The single shared Play connection's state machine + its queue of waiters,
+     * made pure/testable (N002, N002-R1). The plugin wraps the Billing SDK around
+     * it: it calls {@link #request} to decide whether to start/queue/run-now, then
+     * on the SDK's listener callbacks calls {@link #setupFinished} / {@link
+     * #disconnected} and invokes the returned waiters OUTSIDE any lock.
+     *
+     * N002-R1: {@link #disconnected} drains and returns the queued waiters so the
+     * plugin can settle them with a retryable error — a connection lost DURING
+     * setup must not strand a queued caller (and its purchase reservation) forever.
+     */
+    static final class Connection<W> {
+        private ConnState state = ConnState.DISCONNECTED;
+        private final java.util.List<W> waiters = new java.util.ArrayList<>();
+
+        /**
+         * Decide what a caller does and enqueue it when it must wait. On QUEUE or
+         * START_NOW the waiter is enqueued; START_NOW also moves to CONNECTING, so
+         * the caller must then start exactly one SDK connection. READY_NOW does not
+         * enqueue (the caller runs immediately).
+         */
+        synchronized ConnectGate request(W waiter, boolean clientReady) {
+            ConnectGate gate = connectGate(state, clientReady);
+            if (gate == ConnectGate.READY_NOW) return gate;
+            waiters.add(waiter);
+            if (gate == ConnectGate.START_NOW) state = ConnState.CONNECTING;
+            return gate;
+        }
+
+        /** Setup finished: set terminal state and return the waiters to notify (cleared). */
+        synchronized java.util.List<W> setupFinished(boolean ok) {
+            state = ok ? ConnState.CONNECTED : ConnState.DISCONNECTED;
+            java.util.List<W> drained = new java.util.ArrayList<>(waiters);
+            waiters.clear();
+            return drained;
+        }
+
+        /** Connection lost: go DISCONNECTED and return the waiters to settle (cleared). */
+        synchronized java.util.List<W> disconnected() {
+            state = ConnState.DISCONNECTED;
+            java.util.List<W> drained = new java.util.ArrayList<>(waiters);
+            waiters.clear();
+            return drained;
+        }
+
+        synchronized ConnState state() {
+            return state;
+        }
+
+        synchronized int waiterCount() {
+            return waiters.size();
+        }
+    }
+
     /** What an incoming purchase update does to the single in-flight reservation. */
     enum PendingAction { NONE, RESOLVE_SUCCESS, RESOLVE_CANCELLED, REJECT_FAILED }
 

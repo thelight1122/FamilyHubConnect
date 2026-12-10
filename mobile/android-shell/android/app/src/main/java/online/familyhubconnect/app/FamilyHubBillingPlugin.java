@@ -83,9 +83,9 @@ public class FamilyHubBillingPlugin extends Plugin {
 
     private BillingClient billingClient;
 
-    /** Connection lifecycle + queued waiters, guarded by `this` (N002). */
-    private FamilyHubBillingLogic.ConnState connState = FamilyHubBillingLogic.ConnState.DISCONNECTED;
-    private final List<ConnectCallback> connectWaiters = new ArrayList<>();
+    /** The single shared Play connection's state machine + waiter queue (N002/N002-R1). */
+    private final FamilyHubBillingLogic.Connection<ConnectCallback> connection =
+        new FamilyHubBillingLogic.Connection<>();
 
     /** Guards the single in-flight purchase() reservation (N002). */
     private final Object purchaseLock = new Object();
@@ -511,57 +511,44 @@ public class FamilyHubBillingPlugin extends Plugin {
      * ({@link FamilyHubBillingLogic#connectGate}); callbacks run OUTSIDE the lock.
      */
     private void ensureConnected(@NonNull ConnectCallback cb) {
-        boolean readyNow = false;
-        synchronized (this) {
-            FamilyHubBillingLogic.ConnectGate gate =
-                FamilyHubBillingLogic.connectGate(connState, billingClient.isReady());
-            switch (gate) {
-                case READY_NOW:
-                    readyNow = true;
-                    break;
-                case QUEUE:
-                    // A connection attempt is already in flight; just wait for it.
-                    connectWaiters.add(cb);
-                    return;
-                case START_NOW:
-                default:
-                    connectWaiters.add(cb);
-                    connState = FamilyHubBillingLogic.ConnState.CONNECTING;
-                    billingClient.startConnection(new BillingClientStateListener() {
-                        @Override
-                        public void onBillingSetupFinished(@NonNull BillingResult result) {
-                            boolean ok = result.getResponseCode()
-                                == BillingClient.BillingResponseCode.OK;
-                            List<ConnectCallback> toNotify;
-                            synchronized (FamilyHubBillingPlugin.this) {
-                                connState = ok
-                                    ? FamilyHubBillingLogic.ConnState.CONNECTED
-                                    : FamilyHubBillingLogic.ConnState.DISCONNECTED;
-                                toNotify = new ArrayList<>(connectWaiters);
-                                connectWaiters.clear();
-                            }
-                            String code = String.valueOf(result.getResponseCode());
-                            for (ConnectCallback w : toNotify) {
-                                if (ok) {
-                                    w.onReady();
-                                } else {
-                                    w.onError(code);
-                                }
+        FamilyHubBillingLogic.ConnectGate gate = connection.request(cb, billingClient.isReady());
+        switch (gate) {
+            case READY_NOW:
+                cb.onReady();
+                return;
+            case QUEUE:
+                // A connection attempt is already in flight; this caller is queued.
+                return;
+            case START_NOW:
+            default:
+                billingClient.startConnection(new BillingClientStateListener() {
+                    @Override
+                    public void onBillingSetupFinished(@NonNull BillingResult result) {
+                        boolean ok = result.getResponseCode()
+                            == BillingClient.BillingResponseCode.OK;
+                        String code = String.valueOf(result.getResponseCode());
+                        for (ConnectCallback w : connection.setupFinished(ok)) {
+                            if (ok) {
+                                w.onReady();
+                            } else {
+                                w.onError(code);
                             }
                         }
+                    }
 
-                        @Override
-                        public void onBillingServiceDisconnected() {
-                            synchronized (FamilyHubBillingPlugin.this) {
-                                connState = FamilyHubBillingLogic.ConnState.DISCONNECTED;
-                            }
+                    @Override
+                    public void onBillingServiceDisconnected() {
+                        // N002-R1: a connection lost during setup must not strand the
+                        // queued callers. Settle each with a retryable error so a
+                        // purchase reservation is released (via failPurchase in the
+                        // callback) and the JS busy state clears; the next request
+                        // starts a fresh connection.
+                        for (ConnectCallback w : connection.disconnected()) {
+                            w.onError("disconnected");
                         }
-                    });
-                    return;
-            }
-        }
-        if (readyNow) {
-            cb.onReady();
+                    }
+                });
+                return;
         }
     }
 }

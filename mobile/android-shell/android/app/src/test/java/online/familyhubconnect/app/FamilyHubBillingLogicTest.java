@@ -9,6 +9,7 @@ import java.util.List;
 import org.junit.Test;
 
 import online.familyhubconnect.app.FamilyHubBillingLogic.ConnState;
+import online.familyhubconnect.app.FamilyHubBillingLogic.Connection;
 import online.familyhubconnect.app.FamilyHubBillingLogic.ConnectGate;
 import online.familyhubconnect.app.FamilyHubBillingLogic.PendingAction;
 import online.familyhubconnect.app.FamilyHubBillingLogic.UpdateDecision;
@@ -111,6 +112,66 @@ public class FamilyHubBillingLogicTest {
         UpdateDecision d = FamilyHubBillingLogic.decidePending(
             false, false, null, REF, /*launched=*/ true);
         assertEquals(PendingAction.REJECT_FAILED, d.action);
+    }
+
+    // --- Connection state machine (N002 serialized setup + N002-R1 disconnect) ---
+
+    /** Second caller queues instead of starting a second connection; setup drains both. */
+    @Test
+    public void connectionSerializesSetupAndDrainsOnSuccess() {
+        Connection<String> c = new Connection<>();
+        assertEquals(ConnectGate.START_NOW, c.request("a", false));
+        assertEquals(ConnState.CONNECTING, c.state());
+        assertEquals(ConnectGate.QUEUE, c.request("b", false));
+        assertEquals(2, c.waiterCount());
+
+        assertEquals(Arrays.asList("a", "b"), c.setupFinished(true));
+        assertEquals(ConnState.CONNECTED, c.state());
+        assertEquals(0, c.waiterCount());
+
+        // Connected + ready: next caller runs immediately, nothing queued.
+        assertEquals(ConnectGate.READY_NOW, c.request("c", true));
+        assertEquals(0, c.waiterCount());
+    }
+
+    /** A setup failure settles the queued waiters and returns to DISCONNECTED. */
+    @Test
+    public void connectionSetupFailureSettlesWaiters() {
+        Connection<String> c = new Connection<>();
+        c.request("a", false);
+        assertEquals(Arrays.asList("a"), c.setupFinished(false));
+        assertEquals(ConnState.DISCONNECTED, c.state());
+    }
+
+    /** N002-R1: a disconnect during setup settles every queued waiter (no stranding). */
+    @Test
+    public void connectionDisconnectDuringSetupSettlesWaiters() {
+        Connection<String> c = new Connection<>();
+        c.request("a", false);
+        c.request("b", false);
+        assertEquals(Arrays.asList("a", "b"), c.disconnected());
+        assertEquals(ConnState.DISCONNECTED, c.state());
+        assertEquals(0, c.waiterCount());
+    }
+
+    /** After a disconnect, the next caller starts a fresh connection (reconnect). */
+    @Test
+    public void connectionReconnectsAfterDisconnect() {
+        Connection<String> c = new Connection<>();
+        c.request("a", false);
+        c.disconnected();
+        assertEquals(ConnectGate.START_NOW, c.request("b", false));
+        assertEquals(ConnState.CONNECTING, c.state());
+    }
+
+    /** A stale setup callback arriving after a disconnect settles nobody twice. */
+    @Test
+    public void connectionStaleSetupAfterDisconnectSettlesNothing() {
+        Connection<String> c = new Connection<>();
+        c.request("a", false);
+        assertEquals(Arrays.asList("a"), c.disconnected());
+        // Late onBillingSetupFinished for the lost attempt: no waiters remain.
+        assertEquals(0, c.setupFinished(true).size());
     }
 
     private static List<List<String>> oneProduct(String productId) {

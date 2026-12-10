@@ -85,3 +85,17 @@ Record conventions, ownership, risks, and useful reference information for this 
   (install Success; pulled installed base.apk hash matches), MainActivity
   foreground (PID 13978). Launcher now reads "Family Hub Connect".
 
+### 2026-12-10 — N002-R1 fixed (Claude Code, Verus)
+- Codex review (REVIEW-FAMILYHUB-N002-WEB-20261210, REVIEW.md `77280dce…`) accepted
+  the two original N002 schedules as fixed but found residual N002-R1 (P2):
+  `onBillingServiceDisconnected` during setup left `connectWaiters` unsettled, so a
+  queued caller + its purchase reservation + the JS busy state could hang. Confirmed.
+- Fix: lifted the connection state machine into pure `FamilyHubBillingLogic.Connection<W>`
+  (request/setupFinished/disconnected). The plugin delegates to it; on disconnect it
+  drains + settles every queued waiter with a retryable `"disconnected"` error (purchase
+  `onError` → `failPurchase` releases the reservation); next request reconnects.
+- Regressions: 5 new `Connection` tests (serialized setup, success drain, setup-failure,
+  N002-R1 disconnect-settles-waiters, reconnect, stale-callback). `:app:testDebugUnitTest
+  --rerun-tasks` → 14/0; `assembleDebug` BUILD SUCCESSFUL. APK SHA256
+  `5f883d93adc7004fd698d4459705586998efa02776386390832236e2dc98c262`.
+
