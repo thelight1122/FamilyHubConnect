@@ -104,3 +104,25 @@ feature on Stripe** (sandbox set up; service applied for). Real-money / stored-v
 must NOT use Play Billing — Play's policy requires an alternative payment rail for
 it, so Stripe is the correct (and required) path, kept entirely separate from this
 Play subscription. Surfaced in-app as "coming soon" until it ships.
+
+## Store listing copy (LOCKED 2026-12-10 — Premium = the whole experience)
+
+Premium unlocks the full Family Hub experience for the whole family; an
+"ultra-premium" add-on tier is planned for later (not part of this product).
+
+**Subscription name** (Play max 55): `Family Hub Premium`
+
+**Benefit bullets** (Play: up to 4, max 40 chars each):
+1. `One price for your whole family`
+2. `Unlimited family members`
+3. `All your family tools in one app`
+4. `Private space built for families`
+
+**Short description** (store listing short, max 80):
+`One simple plan for your whole family — all of Family Hub, no per-child fees.`
+
+**Full description** (store listing body / reusable in-app):
+Family Hub Premium unlocks the full Family Hub experience for everyone under your
+roof — one flat price, no per-child fees, and no cap on how many family members you
+add. Keep the whole family organized, connected, and safe with shared tools made
+for parents and kids alike. Try it free for 7 days, and cancel anytime.
