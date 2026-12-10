@@ -94,3 +94,14 @@ product `family_hub_premium`; base plans `premium-monthly` (P1M) / `premium-year
   banking money-loading = separate Stripe feature (sandbox up, service applied).
   Real-money/stored-value must NOT use Play Billing (Play policy) — Stripe is the
   required separate rail. To surface in-app as "coming soon" (placement TBD).
+
+### 2026-12-10 — "Coming soon" teaser: reloadable cards & family wallet (Claude Code, Verus)
+Tracey: surface the upcoming Stripe-based family-banking feature as "coming soon"
+on BOTH the Family Bank page and the Subscription page (her choice). Informational
+only — no inputs, collects nothing, no Stripe code added.
+- `pages/finance/FamilyBankPage.jsx` (parent/adult view): teaser card at the top
+  of ParentBankView. NOTE: this file is Windows-1252 + CRLF (byte 0x85 ellipsis);
+  edited via a latin-1 byte-safe patch (inserted text is pure ASCII) so the
+  encoding/line-endings are preserved. Do NOT open it with a UTF-8-only writer.
+- `pages/more/SubscriptionPage.jsx`: matching teaser card after the plans list.
+- Verified: scoped ESLint clean, vite build OK, unit 31/0 (unchanged).

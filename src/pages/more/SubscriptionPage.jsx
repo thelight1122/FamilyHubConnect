@@ -156,6 +156,22 @@ export default function SubscriptionPage() {
             })}
           </div>
 
+          {/* Upcoming benefit teaser (ships on a separate Stripe rail; informational). */}
+          <div className="playful-card p-4 mt-3 border-violet-100 bg-gradient-to-r from-violet-50 to-sky-50">
+            <div className="flex items-start gap-3">
+              <span className="material-symbols-outlined text-violet-500">credit_card</span>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2">
+                  <p className="text-sm font-extrabold text-slate-800">Reloadable cards &amp; family wallet</p>
+                  <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-widest text-violet-700">Coming soon</span>
+                </div>
+                <p className="text-xs font-medium text-slate-500 mt-1">
+                  Load allowances onto a card you control and manage family spending — coming to Family Hub.
+                </p>
+              </div>
+            </div>
+          </div>
+
           {!native && (
             <p className="text-xs font-medium text-slate-400 mt-3 px-1">
               Subscriptions are purchased in the Family Hub Android app. Open it on your phone to subscribe.
