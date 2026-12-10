@@ -20,12 +20,29 @@
  *   6. restore: native queryPurchases() -> re-POST each purchaseToken to /verify
  */
 
+/** One ordered pricing phase of an offer (free trial, intro, then recurring). */
+export interface FamilyHubPricingPhase {
+  /** Localised, e.g. "$4.99". */
+  formattedPrice: string;
+  /** Price in micros of the currency unit (1_000_000 = 1 unit); 0 for a free phase. */
+  priceAmountMicros: number;
+  priceCurrencyCode: string;
+  /** ISO-8601 duration, e.g. "P1M", "P1Y". */
+  billingPeriod: string;
+  /** How many cycles this phase lasts (finite phases); 0 for the open-ended phase. */
+  billingCycleCount: number;
+  /** Play RecurrenceMode: 1 INFINITE_RECURRING, 2 FINITE_RECURRING, 3 NON_RECURRING. */
+  recurrenceMode: number;
+}
+
 export interface FamilyHubSubscriptionOffer {
   basePlanId: string;
   /** null for the base plan itself; set for a discount/intro offer. */
   offerId: string | null;
   /** Opaque token passed straight back into purchase(). */
   offerToken: string;
+  /** Ordered pricing phases for this offer, for display before launch. */
+  pricingPhases: FamilyHubPricingPhase[];
 }
 
 export interface FamilyHubSubscriptionProduct {
@@ -33,9 +50,22 @@ export interface FamilyHubSubscriptionProduct {
   offers: FamilyHubSubscriptionOffer[];
 }
 
+/** Payload of a 'purchaseUpdated' event. The server still verifies before granting. */
+export interface FamilyHubPurchaseUpdate {
+  purchaseToken: string;
+  acknowledged: boolean;
+  /** 1 = PURCHASED, 2 = PENDING. */
+  state: number;
+  products: string[];
+}
+
 export interface FamilyHubBillingPlugin {
-  /** True once a Billing connection is established on this device. */
-  isAvailable(): Promise<{ available: boolean; reason?: string }>;
+  /**
+   * available means ONLY that a Billing connection was established on this
+   * device — it is not a statement about eligibility or entitlement.
+   * subscriptionsSupported reports whether the SUBSCRIPTIONS feature is usable.
+   */
+  isAvailable(): Promise<{ available: boolean; subscriptionsSupported?: boolean; reason?: string }>;
 
   getSubscriptions(options: {
     productIds: string[];
@@ -43,7 +73,9 @@ export interface FamilyHubBillingPlugin {
 
   /**
    * obfuscatedAccountId MUST be the server launch `ref` so the server and
-   * Google RTDN can correlate the purchase to the family.
+   * Google RTDN can correlate the purchase to the family. Resolves with the
+   * IMMEDIATE outcome only; later updates (e.g. PENDING -> PURCHASED) and
+   * background completions arrive via the 'purchaseUpdated' event.
    * Purchase state: 1 = PURCHASED, 2 = PENDING.
    */
   purchase(options: {
@@ -66,6 +98,17 @@ export interface FamilyHubBillingPlugin {
       state: number;
     }>;
   }>;
+
+  /**
+   * Fires for every purchase update the plugin sees — the second half of a
+   * PENDING purchase, and purchases found on connection/resume (including ones
+   * completed while the app was backgrounded or killed). The web app must POST
+   * each purchaseToken to .../verify; entitlement is decided only by the server.
+   */
+  addListener(
+    eventName: 'purchaseUpdated',
+    listener: (update: FamilyHubPurchaseUpdate) => void,
+  ): Promise<{ remove: () => Promise<void> }>;
 }
 
 /*
