@@ -280,4 +280,29 @@ check "too many launches are slowed down" 429 "$STATUS"
 echo "Leaks"
 check "tokens are stored hashed as the key" 64 "$(sql "select length(token_hash) from fhc_play_purchases where token_hash=sha2('tok_20',256)")"
 check "nothing in responses names Google's key" 0 "$(grep -c private_key <<<"$BODY")"
+
+echo "F001 a non-granting linked replacement must not drop paid access"
+req c1 POST /api/auth/signup '{"email":"bill.c1@test.local","password":"parentpass9","displayName":"Cas"}'
+req c1 POST /api/family '{"name":"Billing C","displayName":"Cas"}'
+FAM_C=$(jget family_id)
+launch c1 premium_yearly yearly
+REF_C=$(jget launchRef)
+gsub tok_c_old ACTIVE "$FUTURE" 1 "$REF_C" premium_yearly yearly
+verify c1 tok_c_old
+check "F001 setup: family C has a granting yearly subscription" granted "$(jget status)"
+req c1 POST /api/family/billing/play/launch '{"productId":"premium_monthly","basePlanId":"monthly","change":true}'
+check "F001 a Play plan change gets its own launch" 200 "$STATUS"
+REF_C=$(jget launchRef)
+gsub tok_c_new PENDING "$FUTURE" 0 "$REF_C" premium_monthly monthly tok_c_old
+verify c1 tok_c_new
+check "F001 a PENDING linked replacement does not grant yet" pending "$(jget status)"
+check "F001 the old paid token is NOT superseded" 0 "$(row tok_c_old superseded)"
+req c1 GET /api/family/billing
+check "F001 the family keeps its paid access" true "$(jget entitled)"
+check "F001 access is still the old yearly plan" premium_yearly "$(jget grants.0.product_id)"
+gsub tok_c_new ACTIVE "$LATER" 0 "$REF_C" premium_monthly monthly tok_c_old
+verify c1 tok_c_new
+check "F001 once the replacement activates, it grants" granted "$(jget status)"
+check "F001 and only now is the old token superseded" 1 "$(row tok_c_old superseded)"
+check "F001 one grant, the new monthly plan" premium_monthly "$(jget grants.0.product_id)"
 finish

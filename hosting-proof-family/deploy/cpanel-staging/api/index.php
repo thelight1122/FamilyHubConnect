@@ -478,6 +478,7 @@ function fhc_play_apply_locked(PDO $pdo, array $play, string $token, ?array $pri
     $state = (string)($g['subscriptionState'] ?? 'SUBSCRIPTION_STATE_UNSPECIFIED');
     $expiry = fhc_play_time($items[0]['expiryTime'] ?? null);
     $googleAcked = ($g['acknowledgementState'] ?? '') === 'ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED';
+    $grants = in_array($state, FHC_PLAY_GRANT_STATES, true) && $expiry !== null && $expiry > gmdate('Y-m-d H:i:s');
 
     $pdo->beginTransaction();
     $pdo->prepare('INSERT INTO fhc_play_purchases (token_hash, purchase_token, family_id, purchaser_user_id, launch_ref, product_id, base_plan_id, state, expiry_at, acknowledged, linked_from_hash)
@@ -485,12 +486,15 @@ function fhc_play_apply_locked(PDO $pdo, array $play, string $token, ?array $pri
         ON DUPLICATE KEY UPDATE product_id = VALUES(product_id), base_plan_id = VALUES(base_plan_id), state = VALUES(state),
             expiry_at = VALUES(expiry_at), acknowledged = GREATEST(acknowledged, VALUES(acknowledged))')
         ->execute([$hash, $token, $familyId, $purchaser, $launchRef, $productId, $basePlan, $state, $expiry, $googleAcked ? 1 : 0, $linkedHash]);
-    if ($linkedHash !== null) {
+    // A linked replacement supersedes the old token only once the replacement itself
+    // grants. A non-granting (e.g. PENDING) replacement must not retire a still-granting
+    // old subscription, or the family loses paid access. When the replacement later
+    // becomes granting (verify/RTDN/reconcile), the supersede fires then.
+    if ($linkedHash !== null && $grants) {
         $pdo->prepare('UPDATE fhc_play_purchases SET superseded = 1 WHERE token_hash = ? AND family_id = ?')->execute([$linkedHash, $familyId]);
     }
     $pdo->commit();
 
-    $grants = in_array($state, FHC_PLAY_GRANT_STATES, true) && $expiry !== null && $expiry > gmdate('Y-m-d H:i:s');
     $acked = $googleAcked || (int)($row['acknowledged'] ?? 0) === 1;
     if ($grants && !$acked) {
         // Only after the record is safely stored; reconciliation retries a failure.
