@@ -154,3 +154,24 @@ possible regional re-enable later.
 - STILL PENDING (Codex lane): server Stripe Checkout + webhook -> entitlement, then
   wire the browser Stripe button here. Lane split sent to Codex (2026-12-10T233649Z).
 - Verified: ESLint clean, tsc clean, node --test 38/0, vite build OK.
+
+## 2026-12-10 (Verus) — Consumption-only native UI: account + website buttons
+- Tracey locked consumption-only (no in-app link-out to checkout/portal, matching
+  SubMinder). In-app allowance she approved: a "Manage My Account" button (in-app nav)
+  + a "Family Hub Connect Website" link; billing portal stays browser-only.
+- SubscriptionPage.jsx native branch rewritten: replaced the old "subscribe/manage on
+  the web" purchase-direction text with two neutral buttons:
+    - "Manage My Account" -> navigate(paths.moreFamily) [in-app Profile Settings/Family].
+    - "Family Hub Connect Website" -> window.open('https://familyhub-connect.online',
+      '_blank','noopener,noreferrer') [system browser, HOME page only — never
+      pricing/checkout/portal].
+  Microcopy neutralized to a statement of fact ("Subscriptions are managed on the web
+  at familyhub-connect.online.") — no imperative to buy. Browser branch unchanged
+  (checkout placeholder, only renders when !native).
+- Native-route AUDIT (Codex-requested) done across src: NO in-app checkout/portal/
+  pricing/stripe link reachable anywhere. Only window.open is HealthPage PDF export;
+  location.assign calls are internal dashboards. PASS.
+- Display already reads top-level entitlement.pending, compatible with Codex's proposed
+  additive pending:boolean / stripe_enabled:boolean. summarizeEntitlement alignment
+  deferred to v0.2 wiring (server not built yet).
+- Verified: ESLint clean, tsc clean, node --test 38/0, vite build OK. NOT yet committed.

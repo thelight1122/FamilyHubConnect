@@ -15,6 +15,14 @@ const PREMIUM = {
 };
 
 const WEB_HOME = 'familyhub-connect.online';
+const WEB_URL = 'https://familyhub-connect.online';
+
+// Open the public website in the system browser (never an in-app webview).
+// Destination is the neutral home page — NOT a pricing/checkout/portal page —
+// so this stays within Google Play's consumption-only allowance.
+function openWebsite() {
+  window.open(WEB_URL, '_blank', 'noopener,noreferrer');
+}
 
 export default function SubscriptionPage() {
   const navigate = useNavigate();
@@ -85,19 +93,36 @@ export default function SubscriptionPage() {
             </ul>
           </div>
 
-          {/* How to subscribe. Consumption-only: inside the Android app we show no
-              purchase flow and point to the web; in a browser, web checkout lives
-              here (enabled once the Stripe endpoint is live). */}
-          {!entitlement?.entitled && (
-            native ? (
-              <div className="playful-card p-4 border-sky-100 bg-sky-50/60">
-                <p className="text-sm font-bold text-slate-700">Subscribe on the web</p>
-                <p className="text-xs font-medium text-slate-500 mt-1">
-                  Start or manage your family's subscription at <span className="font-bold text-slate-700">{WEB_HOME}</span> in any
-                  web browser. Your subscription then unlocks Premium here automatically.
-                </p>
-              </div>
-            ) : (
+          {/* Consumption-only: inside the Android app we show NO purchase flow,
+              checkout link, or billing portal (Google Play policy). We offer only
+              in-app account management and a neutral link to the public website.
+              Billing (subscribe / cancel / update payment) lives on the web, in a
+              browser, and is never reachable from here. In a browser the real
+              checkout will live here once the Stripe endpoint is live. */}
+          {native ? (
+            <div className="playful-card p-4 space-y-3">
+              <button
+                onClick={() => navigate(paths.moreFamily)}
+                className="w-full flex items-center gap-3 rounded-xl bg-violet-600 px-4 py-3 text-left text-white hover:bg-violet-700 transition-colors"
+              >
+                <span className="material-symbols-outlined">manage_accounts</span>
+                <span className="flex-1 text-sm font-bold">Manage My Account</span>
+                <span className="material-symbols-outlined text-white/70">chevron_right</span>
+              </button>
+              <button
+                onClick={openWebsite}
+                className="w-full flex items-center gap-3 rounded-xl border border-slate-200 px-4 py-3 text-left text-slate-700 hover:bg-slate-50 transition-colors"
+              >
+                <span className="material-symbols-outlined text-slate-400">public</span>
+                <span className="flex-1 text-sm font-bold">Family Hub Connect Website</span>
+                <span className="material-symbols-outlined text-slate-300">open_in_new</span>
+              </button>
+              <p className="text-[11px] font-medium text-slate-400 px-1">
+                Subscriptions are managed on the web at <span className="font-bold text-slate-500">{WEB_HOME}</span>.
+              </p>
+            </div>
+          ) : (
+            !entitlement?.entitled && (
               <div className="playful-card p-4 border-amber-200 bg-amber-50">
                 <p className="text-xs font-bold text-amber-700">
                   Online checkout is being set up — you'll be able to subscribe here shortly.
