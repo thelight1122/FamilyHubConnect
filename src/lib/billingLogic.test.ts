@@ -41,11 +41,37 @@ test('summarizeEntitlement: a pending grant with no entitlement reads as pending
   assert.equal(s.pending, true);
 });
 
+test('summarizeEntitlement: top-level pending (Stripe) with empty grants reads as pending', () => {
+  // Codex repro: {entitled:false, pending:true, stripe_enabled:true, grants:[]}
+  const s = summarizeEntitlement({ entitled: false, pending: true, stripe_enabled: true, grants: [] });
+  assert.equal(s.entitled, false);
+  assert.equal(s.pending, true);
+  assert.equal(s.stripeEnabled, true);
+});
+
+test('summarizeEntitlement: entitled wins over a top-level pending flag', () => {
+  const s = summarizeEntitlement({ entitled: true, pending: true, stripe_enabled: true, until: '2027-02-01 00:00:00' });
+  assert.equal(s.entitled, true);
+  assert.equal(s.pending, false);
+  assert.equal(s.until, '2027-02-01 00:00:00');
+});
+
+test('summarizeEntitlement: legacy Play pending-grant fallback still works without a top-level flag', () => {
+  const s = summarizeEntitlement({
+    play_enabled: true,
+    entitled: false,
+    grants: [{ provider: 'play', product_id: 'family_hub_premium', state: 'SUBSCRIPTION_STATE_PENDING', until: null }],
+  });
+  assert.equal(s.pending, true);
+  assert.equal(s.stripeEnabled, false);
+});
+
 test('summarizeEntitlement: empty/missing fields are safe', () => {
   const s = summarizeEntitlement({});
   assert.equal(s.entitled, false);
   assert.equal(s.pending, false);
   assert.equal(s.playEnabled, false);
+  assert.equal(s.stripeEnabled, false);
   assert.equal(s.until, null);
   assert.deepEqual(s.grants, []);
 });

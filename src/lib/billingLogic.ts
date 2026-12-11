@@ -22,13 +22,18 @@ export interface BillingGrant {
 export interface EntitlementResponse {
   ok?: boolean;
   play_enabled?: boolean;
+  /** Browser billing capability flag (Stripe). NOT permission to show checkout natively. */
+  stripe_enabled?: boolean;
   entitled?: boolean;
+  /** Top-level pending from the server (e.g. a Stripe sub that is not yet granting). */
+  pending?: boolean;
   until?: string | null;
   grants?: BillingGrant[];
 }
 
 export interface EntitlementSummary {
   playEnabled: boolean;
+  stripeEnabled: boolean;
   entitled: boolean;
   pending: boolean;
   until: string | null;
@@ -55,9 +60,15 @@ export function isPendingState(state: string): boolean {
 export function summarizeEntitlement(data: EntitlementResponse): EntitlementSummary {
   const grants = Array.isArray(data.grants) ? data.grants : [];
   const entitled = data.entitled === true;
-  const pending = !entitled && grants.some((g) => isPendingState(String(g.state ?? '')));
+  // Active always wins: only surface pending when NOT entitled. Pending comes from
+  // the server's top-level flag (Stripe) OR the legacy Play pending-grant fallback.
+  // A terminal/expired state never sets data.pending, so it cannot show pending forever.
+  const pending =
+    !entitled &&
+    (data.pending === true || grants.some((g) => isPendingState(String(g.state ?? ''))));
   return {
     playEnabled: data.play_enabled === true,
+    stripeEnabled: data.stripe_enabled === true,
     entitled,
     pending,
     until: data.until ?? null,

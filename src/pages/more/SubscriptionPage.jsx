@@ -11,18 +11,10 @@ import { paths } from '../../config/routes';
 const PREMIUM = {
   name: 'Family Hub Premium',
   blurb: 'The whole Family Hub experience for your entire family — one flat price, unlimited family members.',
-  lines: ['$9.99 / month', '$99.99 / year (about 2 months free)', '7-day free trial'],
+  lines: ['$9.99 / month', '$99.99 / year (about 2 months free)', '7-day free trial — new families, monthly plan'],
 };
 
 const WEB_HOME = 'familyhub-connect.online';
-const WEB_URL = 'https://familyhub-connect.online';
-
-// Open the public website in the system browser (never an in-app webview).
-// Destination is the neutral home page — NOT a pricing/checkout/portal page —
-// so this stays within Google Play's consumption-only allowance.
-function openWebsite() {
-  window.open(WEB_URL, '_blank', 'noopener,noreferrer');
-}
 
 export default function SubscriptionPage() {
   const navigate = useNavigate();
@@ -109,14 +101,10 @@ export default function SubscriptionPage() {
                 <span className="flex-1 text-sm font-bold">Manage My Account</span>
                 <span className="material-symbols-outlined text-white/70">chevron_right</span>
               </button>
-              <button
-                onClick={openWebsite}
-                className="w-full flex items-center gap-3 rounded-xl border border-slate-200 px-4 py-3 text-left text-slate-700 hover:bg-slate-50 transition-colors"
-              >
-                <span className="material-symbols-outlined text-slate-400">public</span>
-                <span className="flex-1 text-sm font-bold">Family Hub Connect Website</span>
-                <span className="material-symbols-outlined text-slate-300">open_in_new</span>
-              </button>
+              {/* Consumption-only: NO clickable link to the web (it can lead to a
+                  purchasing path once browser checkout is live). The domain is shown
+                  as non-linked factual text only — Google permits communicating this,
+                  not linking to it. */}
               <p className="text-[11px] font-medium text-slate-400 px-1">
                 Subscriptions are managed on the web at <span className="font-bold text-slate-500">{WEB_HOME}</span>.
               </p>
