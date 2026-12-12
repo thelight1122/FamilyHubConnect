@@ -422,3 +422,14 @@ checkout account_review reason), retain+lock downgrade, owner controls, and the 
 approved decisions. Appendix A has proposed customer-facing Terms + Privacy copy
 matching public/terms|privacy style — NOT yet applied to those (release-gated) pages;
 awaiting owner approval of wording. Policy doc + copy uncommitted. No code/live change.
+
+---
+
+## 2026-12-12 — Self-hosted DB ops safety-net checklist (Verus)
+
+Tracey decided to stay on her own cPanel/MariaDB hosting (not Supabase) for Family Hub
+— co-located latency, no extra cost, already billing-verified. At her request wrote
+docs/self-hosted-db-operational-safety-net.md: backups (daily, media incl., offsite,
+encrypted, 30/90 retention), restore drills, patching, monitoring (incl. hourly
+reconcile-cron heartbeat + Stripe webhook delivery), secrets/access, minors data
+protection, incident runbook, capacity triggers. No code change.
