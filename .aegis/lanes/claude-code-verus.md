@@ -408,3 +408,17 @@ working-tree diff is wording-only and matches their claims, then committed it.
 Independent re-verification: typecheck clean, `test:unit` 55/55, `npm run build` OK.
 Authored by Lumin (Codex); verified + committed by Verus (Claude Code). Deployed
 staging already serves this wording (Codex release SHA 345D1912…).
+
+---
+
+## 2026-12-12 — Refund/dispute/fraud revocation policy finalized (Verus)
+
+Tracey accepted all recommendations, set support@familyhub-connect.online, and
+assigned me the Terms copy. Finalized docs/refund-dispute-fraud-revocation-policy-v1.0.md
+(replacing the DRAFT): consumption-only/MoR scope, never-delete-data principle,
+protect-first on fraud/dispute, a revocation-hold server mechanism (Codex lane, new
+webhooks charge.refunded/dispute.created/dispute.closed/early_fraud_warning +
+checkout account_review reason), retain+lock downgrade, owner controls, and the 8
+approved decisions. Appendix A has proposed customer-facing Terms + Privacy copy
+matching public/terms|privacy style — NOT yet applied to those (release-gated) pages;
+awaiting owner approval of wording. Policy doc + copy uncommitted. No code/live change.
