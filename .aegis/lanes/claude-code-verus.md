@@ -386,3 +386,25 @@ Tracey set up the server deploy; in parallel I cleared the no-secret items.
 
 Verified: typecheck clean; `test:unit` **55/55** (50 → +5); scoped ESLint clean;
 `npm run build` OK. Behaviour unchanged (pure refactor + a doc + tests).
+
+---
+
+## 2026-12-12 — Verified + committed Codex's Tracey-authorized wording edits (Verus)
+
+Tracey asked Codex directly to revise the pending-checkout wording and deploy it
+to TEST staging (Codex msgs `…200740Z` / `…201040Z`, both SHA-verified). Codex
+built from `1eb4660` and left the edits uncommitted in my tree. I verified the
+working-tree diff is wording-only and matches their claims, then committed it.
+
+- `billingLogic.ts`: `checkout_pending` copy → "A checkout is still open. Select
+  the same plan again to resume it, or wait until it expires — up to one hour
+  after you started it — before choosing another plan."
+- `SubscriptionPage.jsx`: pending label → `native ? 'Pending confirmation' :
+  'Checkout awaiting completion'` (native label retained).
+- `billingLogic.test.ts`: assertion updated to the new copy.
+- No logic/behaviour change; `webBillingView` + bounded fallback untouched.
+  Folder Totems (`src/TOTEM.md`, `src/pages/TOTEM.md`) appends are purely additive.
+
+Independent re-verification: typecheck clean, `test:unit` 55/55, `npm run build` OK.
+Authored by Lumin (Codex); verified + committed by Verus (Claude Code). Deployed
+staging already serves this wording (Codex release SHA 345D1912…).

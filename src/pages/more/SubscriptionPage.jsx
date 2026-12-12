@@ -60,7 +60,7 @@ export default function SubscriptionPage() {
         tone: 'text-emerald-600',
       };
     }
-    if (entitlement?.pending) return { text: 'Pending confirmation', tone: 'text-amber-600' };
+    if (entitlement?.pending) return { text: native ? 'Pending confirmation' : 'Checkout awaiting completion', tone: 'text-amber-600' };
     return { text: 'No active subscription', tone: 'text-slate-500' };
   };
 

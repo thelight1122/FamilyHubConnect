@@ -132,7 +132,7 @@ export function webBillingErrorMessage(reason: string): string {
     case 'already_entitled':
       return 'You already have an active subscription.';
     case 'checkout_pending':
-      return 'You have a checkout in progress — finish it or try again in a moment.';
+      return 'A checkout is still open. Select the same plan again to resume it, or wait until it expires — up to one hour after you started it — before choosing another plan.';
     case 'no_subscription':
       return "There's no subscription to manage yet.";
     case 'rate_limited':

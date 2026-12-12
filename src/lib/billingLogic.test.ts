@@ -334,7 +334,7 @@ test('webBillingErrorMessage: maps a network/transport failure to a recoverable 
 
 test('webBillingErrorMessage: known reasons map to specific copy', () => {
   assert.match(webBillingErrorMessage('no_subscription'), /no subscription/i);
-  assert.match(webBillingErrorMessage('checkout_pending'), /in progress/i);
+  assert.match(webBillingErrorMessage('checkout_pending'), /still open.*same plan.*one hour/i);
   assert.match(webBillingErrorMessage('already_entitled'), /already/i);
   assert.match(webBillingErrorMessage('rate_limited'), /wait/i);
   assert.match(webBillingErrorMessage('adult_required'), /adult/i);
