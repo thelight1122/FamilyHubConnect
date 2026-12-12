@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import useAuth from '../../context/useAuth';
 import useBilling from '../../hooks/useBilling';
+import { webBillingView, webBillingErrorMessage } from '../../lib/billing';
 import { paths } from '../../config/routes';
 
 // Consumption-only model: Family Hub Premium is sold on the WEB (Stripe). The app
@@ -17,43 +18,38 @@ const PREMIUM = {
 
 const WEB_HOME = 'familyhub-connect.online';
 
-// Friendly text for the server's billing error reasons (checkout/portal).
-function billingErrorMessage(reason) {
-  switch (reason) {
-    case 'already_entitled':
-      return 'You already have an active subscription.';
-    case 'checkout_pending':
-      return 'You have a checkout in progress — finish it or try again in a moment.';
-    case 'no_subscription':
-      return "There's no subscription to manage yet.";
-    case 'rate_limited':
-      return 'Too many attempts just now — please wait a minute and try again.';
-    case 'adult_required':
-      return 'Only an adult in the family can manage the subscription.';
-    case 'billing_unavailable':
-      return "Online billing isn't available right now. Please try again later.";
-    default:
-      return 'Something went wrong starting that. Please try again.';
-  }
-}
-
 export default function SubscriptionPage() {
   const navigate = useNavigate();
   const { role } = useAuth();
   const { entitlement, loading, native, busy, webCheckout, webPortal } = useBilling();
   const [actionError, setActionError] = useState('');
+  // Bounded fallback: set when the portal reports no_subscription (an open checkout
+  // that never became a subscription, or a non-Stripe grant). We then reveal the
+  // subscribe options so the family can start/resume a checkout instead of dead-ending.
+  const [resumeOffer, setResumeOffer] = useState(false);
 
   const isAdult = role === 'adult';
 
   // Run a checkout/portal action and, on success, navigate to the Stripe URL.
-  const runBillingAction = async (action) => {
+  // `portal` enables the no_subscription bounded fallback. A network/transport
+  // rejection is caught so the user always sees a recoverable error, never a
+  // silently re-enabled button.
+  const runBillingAction = async (action, { portal = false } = {}) => {
     setActionError('');
-    const result = await action();
-    if (result.ok) {
-      window.location.assign(result.url);
-      return;
+    try {
+      const result = await action();
+      if (result.ok) {
+        window.location.assign(result.url);
+        return;
+      }
+      if (portal && result.reason === 'no_subscription') {
+        setResumeOffer(true);
+        return;
+      }
+      setActionError(webBillingErrorMessage(result.reason));
+    } catch {
+      setActionError(webBillingErrorMessage('network'));
     }
-    setActionError(billingErrorMessage(result.reason));
   };
 
   const statusLabel = () => {
@@ -69,7 +65,12 @@ export default function SubscriptionPage() {
   };
 
   const status = statusLabel();
-  const canManage = entitlement?.entitled || entitlement?.pending;
+  // Which Stripe action to surface (pure, unit-tested). resumeOffer forces the
+  // subscribe view after a portal no_subscription fallback.
+  const view = webBillingView(entitlement);
+  const showManage = view === 'manage' && !resumeOffer;
+  const showPlayManaged = view === 'play_managed' && !resumeOffer;
+  const showSubscribe = view === 'subscribe' || resumeOffer;
 
   return (
     <div className="px-4 sm:px-6 pt-6 pb-8 space-y-6">
@@ -144,10 +145,10 @@ export default function SubscriptionPage() {
           ) : entitlement?.stripeEnabled ? (
             /* Browser: real Stripe checkout + billing portal, wired to the server. */
             <div className="playful-card p-4 space-y-3">
-              {canManage ? (
+              {showManage && (
                 <>
                   <button
-                    onClick={() => runBillingAction(webPortal)}
+                    onClick={() => runBillingAction(webPortal, { portal: true })}
                     disabled={busy}
                     className="w-full flex items-center gap-3 rounded-xl bg-violet-600 px-4 py-3 text-left text-white hover:bg-violet-700 transition-colors disabled:opacity-60"
                   >
@@ -159,8 +160,20 @@ export default function SubscriptionPage() {
                     Update your payment method, change plan, or cancel on Stripe's secure billing page.
                   </p>
                 </>
-              ) : (
+              )}
+              {showPlayManaged && (
+                <p className="text-sm font-medium text-slate-600 px-1">
+                  Your subscription was purchased through Google Play. Manage or cancel it in the
+                  Play Store subscriptions screen on your Android device.
+                </p>
+              )}
+              {showSubscribe && (
                 <>
+                  {resumeOffer && (
+                    <p className="text-xs font-bold text-amber-600 px-1">
+                      We couldn't find a subscription to manage — you can start one below.
+                    </p>
+                  )}
                   <button
                     onClick={() => runBillingAction(() => webCheckout('monthly'))}
                     disabled={busy}

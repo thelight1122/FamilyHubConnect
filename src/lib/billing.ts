@@ -35,6 +35,7 @@ export type {
   LaunchDecision,
   LaunchReason,
   VerifyOutcome,
+  WebBillingView,
 } from './billingLogic';
 export {
   summarizeEntitlement,
@@ -46,6 +47,8 @@ export {
   describeOffer,
   describePricingPhase,
   isPendingState,
+  webBillingView,
+  webBillingErrorMessage,
 } from './billingLogic';
 export { getBillingPlugin, isNativePlatform, normalizeListenerHandle } from './capacitorBilling';
 

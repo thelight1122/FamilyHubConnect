@@ -318,3 +318,48 @@ Uncertainty / open:
 - The server endpoints live on Codex's branch `codex/familyhub-stripe-server-20261210` (commit `8da3f68`), NOT on `feat/play-billing-web`, main, or staging. Until that server is deployed AND Stripe is configured, live `GET /api/family/billing` returns `stripe_enabled:false`, so the buttons stay hidden behind the "being set up" notice. No end-to-end browser run against a live server done from here.
 - Not committed (awaiting Tracey). No merge/deploy by Claude; Claude never merges.
 - A tiny unit test for `startWebCheckout`/`openWebBillingPortal` URL-host guard could be added if Codex review wants it.
+
+---
+
+## 2026-12-12 — Codex contract-review fixes FH-CLIENT-01 + FH-CLIENT-02 (Verus)
+
+Codex reviewed the pushed client wiring (`a8cadca`): transport contract PASS,
+REQUEST CHANGES on two P2 client-side issues. Both independently confirmed
+against source, then fixed. Read the exact server semantics from the committed
+`stripe.php`/`index.php` on `8da3f68` to get the branching right.
+
+- **FH-CLIENT-02 (network error path):** `apiClient.apiRequest` has no try/catch
+  around `fetch`, so a transport failure rejects and propagated uncaught through
+  `requestBillingUrl` → `webCheckout`/`webPortal` → `runBillingAction`, leaving
+  the button silently re-enabled with no error. Fix: `runBillingAction` now wraps
+  the action in try/catch and shows a recoverable "couldn't reach the billing
+  service" message (`webBillingErrorMessage('network')`).
+- **FH-CLIENT-01 (manage capability):** `canManage = entitled || pending` funneled
+  pending-checkout and Play-only entitlement to the portal-only button, but the
+  server portal needs an existing Stripe subscription (else `no_subscription`).
+  Server facts: a Stripe grant (`provider:'stripe'`) is emitted only for
+  active/trialing/past_due; incomplete/paused subs surface only via `pending`;
+  checkout is BLOCKED (`checkout_pending`) while such a sub exists. Fix: new pure
+  `webBillingView(summary)` → `'manage' | 'subscribe' | 'play_managed'` (grant OR
+  pending ⇒ manage; entitled-without-Stripe ⇒ Play-managed note; else subscribe).
+  Plus a **bounded fallback**: when the portal returns `no_subscription` (open
+  session / non-Stripe), reveal the subscribe options so the family can
+  start/resume a checkout instead of dead-ending. No server contract change.
+
+Moved the error-copy map into pure `webBillingErrorMessage` (billingLogic.ts) and
+added `webBillingView`; both unit-tested. Component stays thin.
+
+Verified: `npm run typecheck` clean; `npm run test:unit` **50/50** (41 → +9 new:
+webBillingView active/past_due/pending/play-only/subscribe/null, and
+webBillingErrorMessage network/known/fallback); scoped ESLint clean on the 4
+changed files; `npm run build` OK. Native-safety re-audited: all web billing
+calls (`runBillingAction`/`webCheckout`/`webPortal`/`location.assign`) remain
+under the `!native && stripeEnabled` branch — never rendered in the Android shell.
+
+Uncertainty / open:
+- Changed files: `src/lib/billingLogic.ts`, `src/lib/billing.ts`,
+  `src/lib/billingLogic.test.ts`, `src/pages/more/SubscriptionPage.jsx`. Not yet
+  committed (awaiting Tracey). Server still on Codex's branch only; `stripe_enabled`
+  stays false live, so the whole browser block is hidden pre-deploy.
+- Pending: Tracey go-ahead to commit, then send Codex a scoped re-review request.
+  Claude never merges/deploys.

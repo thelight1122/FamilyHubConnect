@@ -76,6 +76,61 @@ export function summarizeEntitlement(data: EntitlementResponse): EntitlementSumm
   };
 }
 
+// --- Web (browser) Stripe billing: UI decisions ------------------------------
+
+/** What the browser SubscriptionPage should offer for the current entitlement. */
+export type WebBillingView = 'manage' | 'subscribe' | 'play_managed';
+
+/**
+ * Decide which web billing action to surface, from the server entitlement.
+ *
+ * - 'manage': a Stripe subscription object exists and is managed in the Stripe
+ *   portal. Active/trialing/past_due surface as a `provider:'stripe'` grant;
+ *   incomplete and paused subs surface only via `pending`. All are portal-
+ *   manageable, and the server BLOCKS a fresh checkout while such a sub exists
+ *   (checkout_pending), so the portal is the correct path. The caller applies a
+ *   bounded fallback: if the portal then reports no_subscription — an open
+ *   checkout session that never became a subscription, or a non-Stripe grant —
+ *   it reveals the subscribe options instead of dead-ending.
+ * - 'play_managed': entitled with NO Stripe subscription, i.e. granted through
+ *   Google Play. The Stripe portal cannot manage it (it would 400 no_subscription),
+ *   so we do not offer it.
+ * - 'subscribe': no entitlement and no Stripe subscription — offer checkout.
+ *
+ * Note we do NOT reduce "manage" to "has a Stripe grant": incomplete/paused subs
+ * are manageable yet appear only as `pending`, so requiring a grant would hide the
+ * portal from families who need it.
+ */
+export function webBillingView(summary: EntitlementSummary | null): WebBillingView {
+  if (!summary) return 'subscribe';
+  const hasStripeSubscription = summary.grants.some((g) => g.provider === 'stripe') || summary.pending;
+  if (hasStripeSubscription) return 'manage';
+  if (summary.entitled) return 'play_managed';
+  return 'subscribe';
+}
+
+/** Friendly text for a web billing failure reason (checkout/portal), incl. 'network'. */
+export function webBillingErrorMessage(reason: string): string {
+  switch (reason) {
+    case 'already_entitled':
+      return 'You already have an active subscription.';
+    case 'checkout_pending':
+      return 'You have a checkout in progress — finish it or try again in a moment.';
+    case 'no_subscription':
+      return "There's no subscription to manage yet.";
+    case 'rate_limited':
+      return 'Too many attempts just now — please wait a minute and try again.';
+    case 'adult_required':
+      return 'Only an adult in the family can manage the subscription.';
+    case 'billing_unavailable':
+      return "Online billing isn't available right now. Please try again later.";
+    case 'network':
+      return "We couldn't reach the billing service. Check your connection and try again.";
+    default:
+      return 'Something went wrong starting that. Please try again.';
+  }
+}
+
 /** Map the launch endpoint result to a decision. Server returns { launchRef }. */
 export function interpretLaunch(
   status: number,

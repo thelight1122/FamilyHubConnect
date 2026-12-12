@@ -13,6 +13,8 @@ import {
   selectOffer,
   selectOfferToken,
   summarizeEntitlement,
+  webBillingErrorMessage,
+  webBillingView,
 } from './billingLogic.ts';
 import type { FamilyHubSubscriptionProduct } from './familyHubBilling.ts';
 
@@ -269,4 +271,75 @@ test('describeOffer: renders a trial -> intro -> recurring offer in order', () =
 test('describeOffer: empty/missing phases yield no lines', () => {
   assert.deepEqual(describeOffer([]), []);
   assert.deepEqual(describeOffer(undefined as never), []);
+});
+
+// --- webBillingView (FH-CLIENT-01) -------------------------------------------
+
+const summarize = summarizeEntitlement;
+
+test('webBillingView: null summary offers subscribe', () => {
+  assert.equal(webBillingView(null), 'subscribe');
+});
+
+test('webBillingView: no entitlement, no subscription -> subscribe', () => {
+  const s = summarize({ stripe_enabled: true, entitled: false, grants: [] });
+  assert.equal(webBillingView(s), 'subscribe');
+});
+
+test('webBillingView: active Stripe grant -> manage', () => {
+  const s = summarize({
+    stripe_enabled: true,
+    entitled: true,
+    until: '2027-01-01 00:00:00',
+    grants: [{ provider: 'stripe', product_id: 'monthly', state: 'ACTIVE', until: '2027-01-01 00:00:00' }],
+  });
+  assert.equal(webBillingView(s), 'manage');
+});
+
+test('webBillingView: past_due Stripe grant is still manageable', () => {
+  const s = summarize({
+    stripe_enabled: true,
+    entitled: true,
+    until: '2027-01-01 00:00:00',
+    grants: [{ provider: 'stripe', product_id: 'monthly', state: 'PAST_DUE', until: '2027-01-01 00:00:00' }],
+  });
+  assert.equal(webBillingView(s), 'manage');
+});
+
+test('webBillingView: pending (incomplete/paused Stripe sub, no grant) -> manage', () => {
+  // Such subs surface only via the pending flag, never as a grant, yet the portal
+  // manages them and the server blocks a fresh checkout. Must still offer manage.
+  const s = summarize({ stripe_enabled: true, entitled: false, pending: true, grants: [] });
+  assert.equal(s.pending, true);
+  assert.equal(webBillingView(s), 'manage');
+});
+
+test('webBillingView: entitled via Play only (no Stripe sub) -> play_managed', () => {
+  const s = summarize({
+    play_enabled: true,
+    stripe_enabled: true,
+    entitled: true,
+    until: '2027-01-01 00:00:00',
+    grants: [{ provider: 'play', product_id: 'family_hub_premium', state: 'SUBSCRIPTION_STATE_ACTIVE', until: '2027-01-01 00:00:00' }],
+  });
+  assert.equal(webBillingView(s), 'play_managed');
+});
+
+// --- webBillingErrorMessage (FH-CLIENT-02 + reasons) -------------------------
+
+test('webBillingErrorMessage: maps a network/transport failure to a recoverable message', () => {
+  assert.match(webBillingErrorMessage('network'), /connection/i);
+});
+
+test('webBillingErrorMessage: known reasons map to specific copy', () => {
+  assert.match(webBillingErrorMessage('no_subscription'), /no subscription/i);
+  assert.match(webBillingErrorMessage('checkout_pending'), /in progress/i);
+  assert.match(webBillingErrorMessage('already_entitled'), /already/i);
+  assert.match(webBillingErrorMessage('rate_limited'), /wait/i);
+  assert.match(webBillingErrorMessage('adult_required'), /adult/i);
+  assert.match(webBillingErrorMessage('billing_unavailable'), /available/i);
+});
+
+test('webBillingErrorMessage: unknown reason falls back to a generic message', () => {
+  assert.match(webBillingErrorMessage('http_500'), /went wrong/i);
 });

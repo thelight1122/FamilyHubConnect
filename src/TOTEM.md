@@ -195,3 +195,18 @@ possible regional re-enable later.
 - Server endpoints target Codex's `codex/familyhub-stripe-server-20261210`
   (commit `8da3f68`, contract v0.4.1) — not yet on main or staging.
 - Verified: typecheck clean, unit 41/41, scoped ESLint clean, vite build OK.
+
+## 2026-12-12 — Web billing capability model + error handling (Codex review fixes)
+- `SubscriptionPage` no longer uses `canManage = entitled || pending`. The browser
+  Stripe action is chosen by pure `webBillingView(summary)` in `billingLogic.ts`:
+  `'manage'` (a Stripe grant OR `pending` — the portal manages active/trialing/
+  past_due/incomplete/paused), `'play_managed'` (entitled with no Stripe sub →
+  Play Store, no Stripe portal), or `'subscribe'`.
+- Bounded fallback: a portal `no_subscription` reply flips the view to the
+  subscribe options (open-session/Play cases) instead of dead-ending.
+- `runBillingAction` catches transport rejections and surfaces a recoverable
+  message; error copy lives in pure `webBillingErrorMessage(reason)` (incl.
+  `'network'`). Both helpers unit-tested (`test:unit` 50/50).
+- Server truth (from committed `stripe.php` @ `8da3f68`): portal requires a
+  non-`invalid` `fhc_stripe_subscriptions` row; checkout is blocked while an
+  incomplete/past_due/paused sub exists. No server contract change was needed.
