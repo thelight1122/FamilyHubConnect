@@ -210,3 +210,9 @@ possible regional re-enable later.
 - Server truth (from committed `stripe.php` @ `8da3f68`): portal requires a
   non-`invalid` `fhc_stripe_subscriptions` row; checkout is blocked while an
   incomplete/past_due/paused sub exists. No server contract change was needed.
+
+## 2026-12-12 — URL host guard moved to pure logic
+- `isAllowedBillingUrl(url, host)` now lives in `billingLogic.ts` (pure, exported)
+  and is imported by `billing.ts`. Exact-host + https only; rejects subdomain,
+  suffix and userinfo spoofs. Unit-tested (part of `test:unit` 55/55). Behaviour
+  of the checkout/portal redirect is unchanged — this only makes the guard testable.

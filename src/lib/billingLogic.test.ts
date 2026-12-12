@@ -8,6 +8,7 @@ import {
   humanizePeriodUnit,
   interpretLaunch,
   interpretVerify,
+  isAllowedBillingUrl,
   isPendingState,
   selectBestOffer,
   selectOffer,
@@ -342,4 +343,31 @@ test('webBillingErrorMessage: known reasons map to specific copy', () => {
 
 test('webBillingErrorMessage: unknown reason falls back to a generic message', () => {
   assert.match(webBillingErrorMessage('http_500'), /went wrong/i);
+});
+
+// --- isAllowedBillingUrl (URL host guard, defence in depth) ------------------
+
+test('isAllowedBillingUrl: accepts the exact https Stripe hosts', () => {
+  assert.equal(isAllowedBillingUrl('https://checkout.stripe.com/c/pay/cs_test_123', 'checkout.stripe.com'), true);
+  assert.equal(isAllowedBillingUrl('https://billing.stripe.com/p/session/abc', 'billing.stripe.com'), true);
+});
+
+test('isAllowedBillingUrl: rejects a mismatched host', () => {
+  assert.equal(isAllowedBillingUrl('https://billing.stripe.com/p/session/abc', 'checkout.stripe.com'), false);
+});
+
+test('isAllowedBillingUrl: rejects non-https schemes', () => {
+  assert.equal(isAllowedBillingUrl('http://checkout.stripe.com/c/pay', 'checkout.stripe.com'), false);
+  assert.equal(isAllowedBillingUrl('javascript:alert(1)//checkout.stripe.com', 'checkout.stripe.com'), false);
+});
+
+test('isAllowedBillingUrl: rejects subdomain and suffix spoofs (exact host only)', () => {
+  assert.equal(isAllowedBillingUrl('https://evil.checkout.stripe.com/c/pay', 'checkout.stripe.com'), false);
+  assert.equal(isAllowedBillingUrl('https://checkout.stripe.com.evil.com/c/pay', 'checkout.stripe.com'), false);
+  assert.equal(isAllowedBillingUrl('https://checkout.stripe.com@evil.com/c/pay', 'checkout.stripe.com'), false);
+});
+
+test('isAllowedBillingUrl: rejects a non-URL string', () => {
+  assert.equal(isAllowedBillingUrl('not a url', 'checkout.stripe.com'), false);
+  assert.equal(isAllowedBillingUrl('', 'checkout.stripe.com'), false);
 });

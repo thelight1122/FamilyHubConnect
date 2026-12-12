@@ -19,6 +19,7 @@ import { getBillingPlugin } from './capacitorBilling';
 import {
   interpretLaunch,
   interpretVerify,
+  isAllowedBillingUrl,
   selectBestOffer,
   summarizeEntitlement,
   type EntitlementResponse,
@@ -185,15 +186,6 @@ export type WebBillingPlan = 'monthly' | 'yearly';
 export type WebBillingResult =
   | { ok: true; url: string }
   | { ok: false; reason: string; message?: string };
-
-function isAllowedBillingUrl(url: string, host: string): boolean {
-  try {
-    const u = new URL(url);
-    return u.protocol === 'https:' && u.hostname === host;
-  } catch {
-    return false;
-  }
-}
 
 async function requestBillingUrl(
   path: string,

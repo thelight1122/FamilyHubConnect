@@ -363,3 +363,26 @@ Uncertainty / open:
   stays false live, so the whole browser block is hidden pre-deploy.
 - Pending: Tracey go-ahead to commit, then send Codex a scoped re-review request.
   Claude never merges/deploys.
+
+---
+
+## 2026-12-12 — No-secret follow-ups: v0.4.1 doc + URL-host-guard test (Verus)
+
+Tracey set up the server deploy; in parallel I cleared the no-secret items.
+
+- **docs/stripe-billing-contract-v0.4.1.md** committed (was untracked). Design
+  clarification only — the `amount_paid > 0` paid-through guard; no keys/deploy.
+- **URL-host-guard unit test** (Codex's earlier optional ask): moved the
+  `isAllowedBillingUrl(url, host)` guard out of `billing.ts` (IO, Vite-coupled)
+  into pure `billingLogic.ts`, `billing.ts` now imports it. Added 5 tests incl.
+  exact-host accept, host mismatch, non-https/`javascript:` scheme, and
+  subdomain/suffix/userinfo spoofs (`evil.checkout.stripe.com`,
+  `checkout.stripe.com.evil.com`, `checkout.stripe.com@evil.com`) — all rejected.
+- **Cron-cadence doc mismatch: NOT in this repo/lane.** In my tree
+  `config.template.php` has no cron comment and the v0.4.1 doc has no cadence
+  line; the every-minute (STRIPE-BILLING.md) vs hourly (config.template.php
+  comment) mismatch lives on Codex's server branch. Left for Codex + Tracey's
+  ops call; not edited cross-lane.
+
+Verified: typecheck clean; `test:unit` **55/55** (50 → +5); scoped ESLint clean;
+`npm run build` OK. Behaviour unchanged (pure refactor + a doc + tests).

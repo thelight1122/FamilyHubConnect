@@ -109,6 +109,23 @@ export function webBillingView(summary: EntitlementSummary | null): WebBillingVi
   return 'subscribe';
 }
 
+/**
+ * True when `url` is an https URL whose host is EXACTLY `host`. The client
+ * re-checks the server-minted Stripe URL before navigating, as defence in depth
+ * (the server already enforces this), so a malformed or tampered response can
+ * never redirect the user off the expected Stripe host. Exact hostname match:
+ * a subdomain (evil.checkout.stripe.com) or suffix (checkout.stripe.com.evil.com)
+ * is rejected, as is any non-https scheme.
+ */
+export function isAllowedBillingUrl(url: string, host: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && u.hostname === host;
+  } catch {
+    return false;
+  }
+}
+
 /** Friendly text for a web billing failure reason (checkout/portal), incl. 'network'. */
 export function webBillingErrorMessage(reason: string): string {
   switch (reason) {
