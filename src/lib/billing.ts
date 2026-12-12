@@ -165,3 +165,62 @@ export async function restorePurchases(
 export async function verifyPurchaseToken(purchaseToken: string, csrfToken: string | null): Promise<VerifyOutcome> {
   return verify(purchaseToken, csrfToken);
 }
+
+// --- Web (browser) Stripe billing ---------------------------------------------
+//
+// Consumption-only model: Family Hub Premium is sold on the WEB via Stripe
+// Managed Payments (server contract STRIPE-BILLING-CONTRACT-v0.4.1). These two
+// calls run ONLY in a browser — never inside the Android shell, where no
+// purchase flow or checkout/portal link may appear (Google Play policy). The
+// server is the sole authority: it mints a short-lived Stripe-hosted URL and
+// the browser navigates to it. We re-check the returned host as defence in
+// depth (the server already validates it) so we never redirect off-Stripe.
+
+/** Web plans map to the server's Stripe price keys. */
+export type WebBillingPlan = 'monthly' | 'yearly';
+
+export type WebBillingResult =
+  | { ok: true; url: string }
+  | { ok: false; reason: string; message?: string };
+
+function isAllowedBillingUrl(url: string, host: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && u.hostname === host;
+  } catch {
+    return false;
+  }
+}
+
+async function requestBillingUrl(
+  path: string,
+  host: string,
+  csrfToken: string | null,
+  body?: unknown,
+): Promise<WebBillingResult> {
+  const { ok, status, data } = await apiRequest<{ url?: string }>(path, {
+    method: 'POST',
+    csrfToken,
+    body,
+  });
+  if (ok && typeof data.url === 'string' && isAllowedBillingUrl(data.url, host)) {
+    return { ok: true, url: data.url };
+  }
+  return { ok: false, reason: data.error ?? `http_${status}`, message: data.message };
+}
+
+/** Start a Stripe Checkout for a plan; resolves with the hosted checkout URL. */
+export async function startWebCheckout(
+  plan: WebBillingPlan,
+  csrfToken: string | null,
+): Promise<WebBillingResult> {
+  return requestBillingUrl('/api/family/billing/stripe/checkout', 'checkout.stripe.com', csrfToken, {
+    plan,
+  });
+}
+
+/** Open the Stripe Billing Portal (manage/cancel); resolves with the portal URL. */
+export async function openWebBillingPortal(csrfToken: string | null): Promise<WebBillingResult> {
+  // The portal endpoint rejects any request body (no keys allowed), so send none.
+  return requestBillingUrl('/api/family/billing/stripe/portal', 'billing.stripe.com', csrfToken);
+}

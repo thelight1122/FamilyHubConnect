@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import useAuth from '../../context/useAuth';
 import useBilling from '../../hooks/useBilling';
@@ -6,8 +7,8 @@ import { paths } from '../../config/routes';
 // Consumption-only model: Family Hub Premium is sold on the WEB (Stripe). The app
 // never runs an in-app purchase flow — it only shows the family's server-verified
 // entitlement and points to the web to subscribe/manage. When running inside the
-// Android shell we must show NO purchase UI at all (store policy); in a browser the
-// web checkout lives here (wired once the Stripe endpoint is live).
+// Android shell we show NO purchase UI at all (store policy); in a browser the web
+// checkout and billing portal are wired here, against the server's Stripe endpoints.
 const PREMIUM = {
   name: 'Family Hub Premium',
   blurb: 'The whole Family Hub experience for your entire family — one flat price, unlimited family members.',
@@ -16,12 +17,44 @@ const PREMIUM = {
 
 const WEB_HOME = 'familyhub-connect.online';
 
+// Friendly text for the server's billing error reasons (checkout/portal).
+function billingErrorMessage(reason) {
+  switch (reason) {
+    case 'already_entitled':
+      return 'You already have an active subscription.';
+    case 'checkout_pending':
+      return 'You have a checkout in progress — finish it or try again in a moment.';
+    case 'no_subscription':
+      return "There's no subscription to manage yet.";
+    case 'rate_limited':
+      return 'Too many attempts just now — please wait a minute and try again.';
+    case 'adult_required':
+      return 'Only an adult in the family can manage the subscription.';
+    case 'billing_unavailable':
+      return "Online billing isn't available right now. Please try again later.";
+    default:
+      return 'Something went wrong starting that. Please try again.';
+  }
+}
+
 export default function SubscriptionPage() {
   const navigate = useNavigate();
   const { role } = useAuth();
-  const { entitlement, loading, native } = useBilling();
+  const { entitlement, loading, native, busy, webCheckout, webPortal } = useBilling();
+  const [actionError, setActionError] = useState('');
 
   const isAdult = role === 'adult';
+
+  // Run a checkout/portal action and, on success, navigate to the Stripe URL.
+  const runBillingAction = async (action) => {
+    setActionError('');
+    const result = await action();
+    if (result.ok) {
+      window.location.assign(result.url);
+      return;
+    }
+    setActionError(billingErrorMessage(result.reason));
+  };
 
   const statusLabel = () => {
     if (loading) return { text: 'Checking your subscription…', tone: 'text-slate-500' };
@@ -36,6 +69,7 @@ export default function SubscriptionPage() {
   };
 
   const status = statusLabel();
+  const canManage = entitlement?.entitled || entitlement?.pending;
 
   return (
     <div className="px-4 sm:px-6 pt-6 pb-8 space-y-6">
@@ -87,10 +121,9 @@ export default function SubscriptionPage() {
 
           {/* Consumption-only: inside the Android app we show NO purchase flow,
               checkout link, or billing portal (Google Play policy). We offer only
-              in-app account management and a neutral link to the public website.
-              Billing (subscribe / cancel / update payment) lives on the web, in a
-              browser, and is never reachable from here. In a browser the real
-              checkout will live here once the Stripe endpoint is live. */}
+              in-app account management and a neutral, non-linked statement that
+              billing lives on the web. The browser branch below is never reachable
+              from the native shell. */}
           {native ? (
             <div className="playful-card p-4 space-y-3">
               <button
@@ -102,12 +135,54 @@ export default function SubscriptionPage() {
                 <span className="material-symbols-outlined text-white/70">chevron_right</span>
               </button>
               {/* Consumption-only: NO clickable link to the web (it can lead to a
-                  purchasing path once browser checkout is live). The domain is shown
-                  as non-linked factual text only — Google permits communicating this,
-                  not linking to it. */}
+                  purchasing path). The domain is shown as non-linked factual text
+                  only — Google permits communicating this, not linking to it. */}
               <p className="text-[11px] font-medium text-slate-400 px-1">
                 Subscriptions are managed on the web at <span className="font-bold text-slate-500">{WEB_HOME}</span>.
               </p>
+            </div>
+          ) : entitlement?.stripeEnabled ? (
+            /* Browser: real Stripe checkout + billing portal, wired to the server. */
+            <div className="playful-card p-4 space-y-3">
+              {canManage ? (
+                <>
+                  <button
+                    onClick={() => runBillingAction(webPortal)}
+                    disabled={busy}
+                    className="w-full flex items-center gap-3 rounded-xl bg-violet-600 px-4 py-3 text-left text-white hover:bg-violet-700 transition-colors disabled:opacity-60"
+                  >
+                    <span className="material-symbols-outlined">settings</span>
+                    <span className="flex-1 text-sm font-bold">{busy ? 'Opening…' : 'Manage subscription'}</span>
+                    <span className="material-symbols-outlined text-white/70">open_in_new</span>
+                  </button>
+                  <p className="text-[11px] font-medium text-slate-400 px-1">
+                    Update your payment method, change plan, or cancel on Stripe's secure billing page.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <button
+                    onClick={() => runBillingAction(() => webCheckout('monthly'))}
+                    disabled={busy}
+                    className="w-full flex items-center justify-between gap-3 rounded-xl bg-violet-600 px-4 py-3 text-left text-white hover:bg-violet-700 transition-colors disabled:opacity-60"
+                  >
+                    <span className="text-sm font-bold">Subscribe — $9.99 / month</span>
+                    <span className="text-[11px] font-bold text-white/80">7-day free trial</span>
+                  </button>
+                  <button
+                    onClick={() => runBillingAction(() => webCheckout('yearly'))}
+                    disabled={busy}
+                    className="w-full flex items-center justify-between gap-3 rounded-xl border border-violet-200 bg-white px-4 py-3 text-left text-violet-700 hover:bg-violet-50 transition-colors disabled:opacity-60"
+                  >
+                    <span className="text-sm font-bold">Subscribe — $99.99 / year</span>
+                    <span className="text-[11px] font-bold text-violet-400">about 2 months free</span>
+                  </button>
+                  <p className="text-[11px] font-medium text-slate-400 px-1">
+                    {busy ? 'Taking you to Stripe…' : "You'll be taken to Stripe's secure checkout to finish."}
+                  </p>
+                </>
+              )}
+              {actionError && <p className="text-xs font-bold text-rose-600 px-1">{actionError}</p>}
             </div>
           ) : (
             !entitlement?.entitled && (

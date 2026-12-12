@@ -5,10 +5,14 @@ import {
   fetchEntitlement,
   fetchNativeOffers,
   isNativePlatform,
+  openWebBillingPortal,
   restorePurchases,
   startPurchase,
+  startWebCheckout,
   type EntitlementSummary,
   type PurchaseResult,
+  type WebBillingPlan,
+  type WebBillingResult,
 } from '../lib/billing';
 import type { FamilyHubSubscriptionProduct } from '../lib/familyHubBilling';
 
@@ -26,6 +30,10 @@ export interface UseBilling {
   refresh: () => Promise<void>;
   subscribe: (plan: BillingPlanConfig) => Promise<PurchaseResult>;
   restore: () => Promise<void>;
+  /** Browser-only: start a Stripe Checkout for a web plan. Inert in the native shell. */
+  webCheckout: (plan: WebBillingPlan) => Promise<WebBillingResult>;
+  /** Browser-only: open the Stripe Billing Portal (manage/cancel). Inert in the native shell. */
+  webPortal: () => Promise<WebBillingResult>;
 }
 
 const catalogProductIds = Array.from(new Set(billingCatalog.map((p) => p.productId)));
@@ -95,5 +103,37 @@ export default function useBilling(): UseBilling {
     }
   }, [refresh]);
 
-  return { entitlement, loading, native, offers, busy, lastResult, refresh, subscribe, restore };
+  // Browser-only Stripe actions. The caller (SubscriptionPage, !native only)
+  // navigates to the returned URL; we never run these inside the Android shell.
+  const webCheckout = useCallback(async (plan: WebBillingPlan): Promise<WebBillingResult> => {
+    setBusy(true);
+    try {
+      return await startWebCheckout(plan, csrfRef.current);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  const webPortal = useCallback(async (): Promise<WebBillingResult> => {
+    setBusy(true);
+    try {
+      return await openWebBillingPortal(csrfRef.current);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  return {
+    entitlement,
+    loading,
+    native,
+    offers,
+    busy,
+    lastResult,
+    refresh,
+    subscribe,
+    restore,
+    webCheckout,
+    webPortal,
+  };
 }

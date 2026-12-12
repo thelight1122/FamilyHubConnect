@@ -175,3 +175,23 @@ possible regional re-enable later.
   additive pending:boolean / stripe_enabled:boolean. summarizeEntitlement alignment
   deferred to v0.2 wiring (server not built yet).
 - Verified: ESLint clean, tsc clean, node --test 38/0, vite build OK. NOT yet committed.
+
+### 2026-12-11 — Browser Stripe checkout/portal wired (Claude Code, Verus)
+- Consumption-only is unchanged: the browser (`!native`) half of
+  `pages/more/SubscriptionPage.jsx` now calls the server's Stripe endpoints; the
+  native (Android shell) branch still shows NO purchase flow or checkout/portal
+  link (only Manage My Account + non-linked `familyhub-connect.online` text).
+- `lib/billing.ts`: `startWebCheckout(plan,csrf)` → `POST /api/family/billing/stripe/checkout`
+  `{plan:'monthly'|'yearly'}`; `openWebBillingPortal(csrf)` → `POST /api/family/billing/stripe/portal`
+  (no body). Both return `{ok,url}`; the returned URL host is re-checked
+  client-side (`checkout.stripe.com` / `billing.stripe.com`, https) before
+  `window.location.assign`. Types `WebBillingPlan`, `WebBillingResult`.
+- `hooks/useBilling.ts`: `webCheckout`/`webPortal` (reuse `busy`, csrf from `csrfRef`).
+- Buttons render only when `entitlement.stripeEnabled` (server built + Stripe
+  configured); otherwise the "online checkout is being set up" notice stays. Web
+  prices are fixed/server-enforced ($9.99/mo + 7-day trial, $99.99/yr), so labels
+  state them. Plan keys `monthly`/`yearly` = the server's `stripe.prices` keys
+  (distinct from the Play `productId`/`basePlanId`).
+- Server endpoints target Codex's `codex/familyhub-stripe-server-20261210`
+  (commit `8da3f68`, contract v0.4.1) — not yet on main or staging.
+- Verified: typecheck clean, unit 41/41, scoped ESLint clean, vite build OK.
