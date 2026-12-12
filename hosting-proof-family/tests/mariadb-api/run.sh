@@ -16,11 +16,12 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 # Windows PHP cannot open Git Bash paths like /g/...; pwd -W gives G:/... there.
 ROOT_FOR_PHP="$(cd "$ROOT" && (pwd -W 2>/dev/null || pwd))"
 export SQL_DIR="$ROOT/sql"
-export CONTAINER=fhc-mariadb-api-test
+export CONTAINER=${FHC_TEST_CONTAINER:-fhc-mariadb-api-test}
 DB_PORT=${FHC_TEST_DB_PORT:-33061}
 API_PORT=${FHC_TEST_API_PORT:-8099}
 AI_PORT=${FHC_TEST_AI_PORT:-8098}
 GOOGLE_PORT=${FHC_TEST_GOOGLE_PORT:-8097}
+STRIPE_PORT=${FHC_TEST_STRIPE_PORT:-8096}
 export BASE="http://127.0.0.1:$API_PORT"
 WORK=$(mktemp -d)
 mkdir -p "$WORK/media"
@@ -30,15 +31,17 @@ export MAIL_LOG="$WORK/mail.log"
 PHP_PID=""
 AI_PID=""
 GOOGLE_PID=""
+STRIPE_PID=""
 
 # Schema files in production order. child_age_check.sh applies child_age_check itself.
 BASE_SQL=(auth_and_core chores_rewards_invites family_modules locations allowance_ledger managed_child_profiles child_usernames location_sharing_control child_mode)
-ALL_SQL=("${BASE_SQL[@]}" child_age_check family_bank accountability creator_studio media_attachments password_reset loan_repayments family_announcements family_calendar meals_shopping digital_desk play_billing billing_rtdn_fair_schedule)
+ALL_SQL=("${BASE_SQL[@]}" child_age_check family_bank accountability creator_studio media_attachments password_reset loan_repayments family_announcements family_calendar meals_shopping digital_desk play_billing billing_rtdn_fair_schedule stripe_billing)
 
 cleanup() {
   [[ -n "$PHP_PID" ]] && kill "$PHP_PID" 2>/dev/null
   [[ -n "$AI_PID" ]] && kill "$AI_PID" 2>/dev/null
   [[ -n "$GOOGLE_PID" ]] && kill "$GOOGLE_PID" 2>/dev/null
+  [[ -n "$STRIPE_PID" ]] && kill "$STRIPE_PID" 2>/dev/null
   docker rm -f "$CONTAINER" >/dev/null 2>&1
   rm -rf "$WORK"
 }
@@ -78,6 +81,13 @@ php -r 'file_put_contents($argv[3], json_encode(["kid-test" => file_get_contents
 export GOOGLE_BASE="http://127.0.0.1:$GOOGLE_PORT"
 export RTDN_AUDIENCE="https://staging.test/api/billing/play/rtdn"
 export RECONCILE_KEY="test-reconcile-key-0123456789abcdef0123"
+export FAKE_STRIPE_DIR="$WORK/stripe"
+mkdir -p "$FAKE_STRIPE_DIR"
+STRIPE_FOR_PHP="$(cd "$FAKE_STRIPE_DIR" && (pwd -W 2>/dev/null || pwd))"
+# Random synthetic secrets used only by the fake provider; never real Stripe credentials.
+export STRIPE_TEST_KEY="rk_test_$(openssl rand -hex 16)"
+export STRIPE_WEBHOOK_SECRET="whsec_$(openssl rand -hex 16)"
+php -r 'foreach(["Monthly"=>[999,"month"],"Yearly"=>[9999,"year"]] as $name=>$p)file_put_contents($argv[1]."/price_".$name.".json",json_encode(["id"=>"price_".$name,"product"=>["id"=>"prod_Family","active"=>true,"livemode"=>false,"tax_code"=>"txcd_10103000"],"active"=>true,"livemode"=>false,"currency"=>"usd","type"=>"recurring","unit_amount"=>$p[0],"recurring"=>["interval"=>$p[1],"interval_count"=>1,"usage_type"=>"licensed"]]));' "$STRIPE_FOR_PHP"
 
 echo "Starting the PHP API on port $API_PORT"
 cat > "$WORK/config.php" <<EOF
@@ -93,6 +103,11 @@ return [
     'service_account_json' => '$GOOGLE_FOR_PHP/sa.json', 'api_base' => 'http://127.0.0.1:$GOOGLE_PORT', 'token_url' => 'http://127.0.0.1:$GOOGLE_PORT/token',
     'rtdn' => ['audience' => '$RTDN_AUDIENCE', 'push_email' => 'push@test.iam.gserviceaccount.com', 'certs_url' => 'http://127.0.0.1:$GOOGLE_PORT/certs'],
     'reconcile_key' => '$RECONCILE_KEY', 'lock_wait_sec' => 1],
+  'stripe' => ['secret_key' => '$STRIPE_TEST_KEY', 'webhook_secret' => '$STRIPE_WEBHOOK_SECRET', 'account_id' => 'acct_FhcTest',
+    'managed_payments'=>true,'tax_code'=>'txcd_10103000',
+    'api_version' => '2026-11-18.endive', 'prices' => ['monthly' => 'price_Monthly','yearly' => 'price_Yearly'],
+    'success_url' => 'https://staging.test/more/subscription?checkout=success','cancel_url' => 'https://staging.test/more/subscription?checkout=cancel',
+    'test_api_base' => 'http://127.0.0.1:$STRIPE_PORT/v1', 'reconcile_key' => '$RECONCILE_KEY'],
   'mail' => ['transport' => 'log', 'log_path' => '$MEDIA_FOR_PHP/../mail.log', 'from' => 'noreply@staging.test'],
 ];
 EOF
@@ -113,6 +128,8 @@ FAKE_AI_DOWN="$(cd "$WORK" && (pwd -W 2>/dev/null || pwd))/ai_down" FAKE_AI_LAST
 AI_PID=$!
 FAKE_GOOGLE_DIR="$GOOGLE_FOR_PHP" php -S "127.0.0.1:$GOOGLE_PORT" "$HERE/fake_google.php" >"$WORK/google.log" 2>&1 &
 GOOGLE_PID=$!
+FAKE_STRIPE_DIR="$STRIPE_FOR_PHP" php -S "127.0.0.1:$STRIPE_PORT" "$HERE/fake_stripe.php" >"$WORK/stripe.log" 2>&1 &
+STRIPE_PID=$!
 php "${PHP_ARGS[@]}" -S "127.0.0.1:$API_PORT" "$WORK/router.php" >"$WORK/server.log" 2>&1 &
 PHP_PID=$!
 sleep 2
@@ -123,6 +140,13 @@ if [[ "$HEALTH" != *'"db_reachable":true'* ]]; then
 fi
 
 STATUS_ALL=0
+if [[ -n "${FHC_TEST_SUITES:-}" ]]; then
+  for suite in $FHC_TEST_SUITES; do
+    [[ "$suite" =~ ^[a-z_]+$ && -f "$HERE/$suite.sh" ]] || exit 1
+    load_schema "${ALL_SQL[@]}" && bash "$HERE/$suite.sh" || STATUS_ALL=1
+  done
+  exit $STATUS_ALL
+fi
 echo; echo "=== child_age_check.sh (schema before mariadb114_child_age_check.sql)"
 load_schema "${BASE_SQL[@]}" && bash "$HERE/child_age_check.sh" || STATUS_ALL=1
 echo; echo "=== managed_child.sh (full schema)"
@@ -159,6 +183,8 @@ echo; echo "=== child_mode.sh (full schema)"
 load_schema "${ALL_SQL[@]}" && bash "$HERE/child_mode.sh" || STATUS_ALL=1
 echo; echo "=== play_billing.sh (full schema)"
 load_schema "${ALL_SQL[@]}" && bash "$HERE/play_billing.sh" || STATUS_ALL=1
+echo; echo "=== stripe_billing.sh (full schema)"
+load_schema "${ALL_SQL[@]}" && bash "$HERE/stripe_billing.sh" || STATUS_ALL=1
 
 echo
 [[ $STATUS_ALL -eq 0 ]] && echo "All MariaDB API suites passed." || echo "Some MariaDB API suites failed."

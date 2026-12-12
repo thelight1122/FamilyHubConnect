@@ -11,6 +11,7 @@ declare(strict_types=1);
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, no-cache, must-revalidate');
 header('X-Content-Type-Options: nosniff');
+require_once __DIR__.'/stripe.php';
 
 function fhc_json(int $status, array $payload): never
 {
@@ -393,7 +394,7 @@ function fhc_play_time(?string $iso): ?string
 }
 
 // The family's current access: provider-specific grants, each with its own end.
-function fhc_billing_entitlement(PDO $pdo, string $familyId): array
+function fhc_billing_entitlement(PDO $pdo, string $familyId, ?array $cfg = null): array
 {
     $in = implode(',', array_fill(0, count(FHC_PLAY_GRANT_STATES), '?'));
     $stmt = $pdo->prepare("SELECT product_id, state, expiry_at FROM fhc_play_purchases
@@ -402,7 +403,15 @@ function fhc_billing_entitlement(PDO $pdo, string $familyId): array
     $grants = array_map(static fn(array $r): array => [
         'provider' => 'play', 'product_id' => $r['product_id'], 'state' => $r['state'], 'until' => $r['expiry_at'],
     ], $stmt->fetchAll());
-    return ['entitled' => $grants !== [], 'until' => $grants[0]['until'] ?? null, 'grants' => $grants];
+    $stripe=fhc_stripe_cfg($cfg);
+    $pending=false;
+    if ($stripe !== null) {
+        $extra=fhc_stripe_entitlement($pdo,$familyId,$stripe);
+        $grants=array_merge($grants,$extra['grants']);$pending=$extra['pending'];
+    }
+    usort($grants,static fn(array $a,array $b):int=>strcmp($b['until'],$a['until']));
+    return ['entitled' => $grants !== [], 'pending'=>$grants===[] && $pending, 'stripe_enabled'=>$stripe!==null,
+        'until' => $grants[0]['until'] ?? null, 'grants' => $grants];
 }
 
 // Checks one purchase token with Google and records the result, one check per
@@ -677,6 +686,23 @@ if ($path === '') {
     $path = '/api';
 }
 
+// Signature-authenticated Stripe delivery and secret-authenticated cron precede all sessions/CSRF.
+if ($path === '/api/family/billing/stripe/webhook' || $path === '/api/billing/stripe/reconcile') {
+    if ($method !== 'POST') fhc_json(405,['ok'=>false,'error'=>'method_not_allowed']);
+    $cfg=fhc_load_config();$stripe=fhc_stripe_cfg($cfg);
+    if ($stripe===null) fhc_json(503,['ok'=>false,'error'=>'billing_unavailable']);
+    try {
+        if ($path === '/api/billing/stripe/reconcile') {
+            $secret=(string)($stripe['reconcile_key'] ?? '');
+            if (strlen($secret)<32 || !hash_equals($secret,(string)($_SERVER['HTTP_X_RECONCILE_KEY'] ?? ''))) fhc_json(401,['ok'=>false,'error'=>'unauthorized']);
+            fhc_json(200,(new FhcStripeBilling(fhc_db($cfg),$stripe,$cfg))->reconcile());
+        }
+        $raw=file_get_contents('php://input',false,null,0,1048577);
+        fhc_json(200,(new FhcStripeBilling(fhc_db($cfg),$stripe,$cfg))->webhook(is_string($raw)?$raw:'',(string)($_SERVER['HTTP_STRIPE_SIGNATURE'] ?? '')));
+    } catch(FhcStripeFailure $e) {fhc_json($e->http,['ok'=>false,'error'=>$e->reason]);}
+    catch(Throwable) {fhc_json(503,['ok'=>false,'error'=>'billing_unavailable']);}
+}
+
 // 1. Health endpoint
 if ($method === 'GET' && $path === '/api/health') {
     $cfg = fhc_load_config();
@@ -723,7 +749,7 @@ if ($method === 'GET' && $path === '/api/health') {
         // Meal ideas / tutor model: whether an AI address is set (not the address itself).
         'ai' => ['configured' => fhc_ai_configured($cfg)],
         // Google Play billing: whether it is switched on (no keys or ids).
-        'billing' => ['play_configured' => fhc_play_cfg($cfg) !== null],
+        'billing' => ['play_configured' => fhc_play_cfg($cfg) !== null,'stripe_configured'=>fhc_stripe_cfg($cfg)!==null],
     ]);
 }
 
@@ -970,7 +996,25 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
         $play = fhc_play_cfg($cfg);
 
         if ($method === 'GET' && $path === '/api/family/billing') {
-            fhc_json(200, ['ok' => true, 'play_enabled' => $play !== null] + fhc_billing_entitlement($pdo, (string)$m['family_id']));
+            fhc_json(200, ['ok' => true, 'play_enabled' => $play !== null] + fhc_billing_entitlement($pdo, (string)$m['family_id'],$cfg));
+        }
+        if ($method==='POST' && in_array($path,['/api/family/billing/stripe/checkout','/api/family/billing/stripe/portal'],true)) {
+            fhc_require_csrf($session);
+            if (!$isAdultRole((string)$m['role'])) fhc_json(403,['ok'=>false,'error'=>'adult_required']);
+            $checkout=str_ends_with($path,'/checkout');
+            $stripe=fhc_stripe_cfg($cfg);
+            if ($stripe===null) {
+                if($checkout && isset($cfg['stripe']['prices']) && $cfg['stripe']['prices']===[])fhc_json(400,['ok'=>false,'error'=>'invalid_plan']);
+                fhc_json(503,['ok'=>false,'error'=>'billing_unavailable']);
+            }
+            $body=fhc_read_json_body();
+            if (array_diff(array_keys($body),$checkout?['plan']:[]) || ($checkout && !is_string($body['plan'] ?? null))) fhc_json(400,['ok'=>false,'error'=>'invalid_request']);
+            if (!fhc_billing_rate_ok($pdo,$userId,$checkout?'stripe_checkout':'stripe_portal',10)) fhc_json(429,['ok'=>false,'error'=>'rate_limited']);
+            try {
+                $billing=new FhcStripeBilling($pdo,$stripe,$cfg);
+                fhc_json(200,$checkout?$billing->checkout((string)$m['family_id'],$body['plan']):$billing->portal((string)$m['family_id']));
+            } catch(FhcStripeFailure $e) {fhc_json($e->http,['ok'=>false,'error'=>$e->reason]);}
+            catch(Throwable) {fhc_json(503,['ok'=>false,'error'=>'billing_unavailable']);}
         }
         if ($method === 'POST' && $path === '/api/family/billing/play/launch') {
             fhc_require_csrf($session);
@@ -990,7 +1034,7 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
             // A Play plan change (e.g. monthly to yearly) has its own path: allowed only
             // when every current grant is Play and the plan differs; Google then links
             // the new token to the old one.
-            $ent = fhc_billing_entitlement($pdo, (string)$m['family_id']);
+            $ent = fhc_billing_entitlement($pdo, (string)$m['family_id'],$cfg);
             if ($ent['entitled']) {
                 $playOnly = array_filter($ent['grants'], static fn(array $g): bool => $g['provider'] !== 'play') === [];
                 $samePlan = array_filter($ent['grants'], static fn(array $g): bool => $g['product_id'] === $productId) !== [];
@@ -1015,7 +1059,7 @@ if ($path === '/api/family' || str_starts_with($path, '/api/family/')) {
             }
             $r = fhc_play_apply($pdo, $play, $token, ['family_id' => (string)$m['family_id'], 'user_id' => $userId]);
             if (!$r['ok']) fhc_json($r['http'], ['ok' => false, 'error' => $r['error']]);
-            fhc_json(200, $r + fhc_billing_entitlement($pdo, (string)$m['family_id']));
+            fhc_json(200, $r + fhc_billing_entitlement($pdo, (string)$m['family_id'],$cfg));
         }
         fhc_json(404, ['ok' => false, 'error' => 'not_found']);
     }

@@ -73,6 +73,19 @@ return [
         ],
         'reconcile_key' => '', // 32+ random characters, sent by the daily cron as X-Reconcile-Key
     ],
+    // Outside-webroot config only; prefer a restricted Stripe key with the documented API permissions.
+    'stripe' => [
+        'secret_key' => '', 'webhook_secret' => '', 'account_id' => '',
+        'managed_payments'=>true,'tax_code'=>'txcd_10103000',
+    'api_version' => '2026-11-18.endive',
+        'prices' => [], // monthly => price_..., yearly => price_...; empty disables Stripe
+        'unit_amounts' => ['monthly'=>999,'yearly'=>9999], // USD cents, verified against Stripe Price
+        'trial_days' => 7, // first eligible family, monthly only
+        'success_url' => 'https://[STAGING-SUBDOMAIN-SELECTED-IN-CPANEL]/more/subscription?checkout=success',
+        'cancel_url' => 'https://[STAGING-SUBDOMAIN-SELECTED-IN-CPANEL]/more/subscription?checkout=cancel',
+        'reconcile_key' => '', // 32+ random characters; private hourly cron uses X-Reconcile-Key
+        'live_activation_approved' => false, // owner-reviewed tax, risk/revocation policy, sandbox acceptance first
+    ],
     'staging_access' => [
         // Server-controlled synthetic test cohort only; no unrestricted public paywall bypass
         'allowlist_emails' => [],

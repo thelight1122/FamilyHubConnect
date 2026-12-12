@@ -93,6 +93,7 @@ Write-Host "==> Copying PHP /api front controller..."
 $apiTargetDir = Join-Path $releaseDir 'api'
 New-Item -ItemType Directory -Path $apiTargetDir -Force | Out-Null
 Copy-Item -Path (Join-Path $scriptDir 'api\index.php') -Destination (Join-Path $apiTargetDir 'index.php') -Force
+Copy-Item -Path (Join-Path $scriptDir 'api\stripe.php') -Destination (Join-Path $apiTargetDir 'stripe.php') -Force
 
 if (Test-Path $zipPath) {
     Remove-Item -Path $zipPath -Force
