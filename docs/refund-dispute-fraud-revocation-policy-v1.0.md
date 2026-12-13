@@ -1,10 +1,17 @@
-# Refund, Dispute & Fraud → Access-Revocation Policy — v1.0
+# Refund, Dispute & Fraud → Access-Revocation Policy — v1.0 (amended v1.0.1)
 
 > **STATUS: OWNER-APPROVED (Tracey, 2026-12-12).** Decisions in §9 are made. This is
 > the governing policy for entitlement consequences of refunds, disputes, and fraud,
 > and the spec for the server implementation (§5, §10). Customer-facing copy to put
 > live is in Appendix A. Not yet implemented in code; `live_activation_approved`
 > remains false until the server work lands and Tracey activates.
+>
+> **Amendment v1.0.1 (Tracey, 2026-12-12):** a full refund of the current period
+> also **cancels the subscription without proration** (`invoice_now=false,
+> prorate=false`), so a clean re-subscribe cannot leave the prior renewal running.
+> See §4 (Full refund row), §5 (Full vs partial refund), and §9 decision 9. No
+> customer-facing copy change is required — Appendix A remains accurate (access ends,
+> family returns to free tier, and auto-renewal does not recur).
 
 Authored by Verus (Claude Code); approved by Tracey (owner). 2026-12-12.
 
@@ -54,7 +61,7 @@ the Android app stays purchase-free and link-free; all of this is web/Stripe-sid
 
 | Trigger | Entitlement effect | Timing | Reversible? | Re-subscribe allowed? |
 |---|---|---|---|---|
-| **Full refund** of the current period | Downgrade (end access) | **Immediate** on full `charge.refunded` | Yes — by re-subscribing | Yes, freely |
+| **Full refund** of the current period | Downgrade (end access) **and cancel the subscription without proration** (v1.0.1) | **Immediate** on full `charge.refunded` | Yes — by re-subscribing | Yes, freely |
 | **Partial / goodwill refund** | No change to access | n/a | n/a | n/a |
 | **Dispute opened** (chargeback) | **Revocation hold** (immediate downgrade) | **Immediate** on `charge.dispute.created` | Yes if dispute **won** → auto-restore | Blocked while hold active |
 | **Dispute won** (our favor) | Lift hold; restore if sub still active | On `charge.dispute.closed` won | — | Yes |
@@ -82,7 +89,11 @@ withholds the grant even when `paid_until` is in the future**:
   set does not cover dispute/refund/EFW — add them. Process exactly once,
   signature-verified, idempotent, like existing events.
 - **Full vs partial refund:** only a refund covering the full charged amount for the
-  current period downgrades; partial/goodwill refunds leave the grant intact.
+  current period downgrades; partial/goodwill refunds leave the grant intact. A full
+  current-period refund **also cancels the subscription with no proration and no final
+  invoice** (`DELETE /subscriptions/{id}` with `invoice_now=false, prorate=false`,
+  v1.0.1), so the prior renewal cannot keep running after a clean re-subscribe.
+  Historical-period (not current) refunds do not revoke current access.
 - **Reconcile** must also read Stripe dispute/refund state so a missed webhook is
   caught next cron pass — never rely on the webhook alone.
 - **Re-subscribe guard:** when `review_required` is set, `checkout()` returns reason
@@ -131,6 +142,10 @@ app states status factually only.
 7. **Support contact:** **support@familyhub-connect.online**.
 8. **Terms/Privacy copy:** **drafted by Verus** (Appendix A) for owner approval before
    it goes live on the release-gated pages.
+9. **Full refund → subscription (v1.0.1, added 2026-12-12):** a full current-period
+   refund **also cancels the subscription without proration or a final invoice**
+   (`invoice_now=false, prorate=false`), preventing a stale renewal after a clean
+   re-subscribe. Partial/historical refunds do not cancel.
 
 ## 10. Implementation split
 
