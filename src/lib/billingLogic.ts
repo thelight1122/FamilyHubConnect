@@ -135,6 +135,12 @@ export function webBillingErrorMessage(reason: string): string {
       return 'A checkout is still open. Select the same plan again to resume it, or wait until it expires — up to one hour after you started it — before choosing another plan.';
     case 'no_subscription':
       return "There's no subscription to manage yet.";
+    case 'account_review':
+      // Server returns HTTP 403 account_review when the family is under owner
+      // review (lost dispute / fraud hold). Neutral, non-accusatory copy per the
+      // owner-approved revocation policy v1.0 §7; no new subscription can start
+      // online until the owner clears the review.
+      return "This account can't start a new subscription online right now. Please contact support at support@familyhub-connect.online.";
     case 'rate_limited':
       return 'Too many attempts just now — please wait a minute and try again.';
     case 'adult_required':

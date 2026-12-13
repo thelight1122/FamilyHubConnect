@@ -341,6 +341,14 @@ test('webBillingErrorMessage: known reasons map to specific copy', () => {
   assert.match(webBillingErrorMessage('billing_unavailable'), /available/i);
 });
 
+test('webBillingErrorMessage: account_review gives neutral support copy, not accusatory', () => {
+  const msg = webBillingErrorMessage('account_review');
+  assert.match(msg, /contact support at support@familyhub-connect\.online/i);
+  assert.match(msg, /can't start a new subscription online/i);
+  // Must not name fraud/dispute/chargeback to the family (policy v1.0 §7).
+  assert.doesNotMatch(msg, /fraud|dispute|chargeback|refund/i);
+});
+
 test('webBillingErrorMessage: unknown reason falls back to a generic message', () => {
   assert.match(webBillingErrorMessage('http_500'), /went wrong/i);
 });
