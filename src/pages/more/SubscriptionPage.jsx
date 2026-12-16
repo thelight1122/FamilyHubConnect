@@ -157,7 +157,7 @@ export default function SubscriptionPage() {
                     <span className="material-symbols-outlined text-white/70">open_in_new</span>
                   </button>
                   <p className="text-[11px] font-medium text-slate-400 px-1">
-                    Update your payment method, change plan, or cancel on Stripe's secure billing page.
+                    Update your payment method or cancel on Stripe's secure billing page.
                   </p>
                 </>
               )}
