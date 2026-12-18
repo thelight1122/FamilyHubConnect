@@ -23,8 +23,8 @@ test.describe('LockerRoomPage', () => {
     await expect(page.getByText('No upcoming events.')).toBeVisible();
   });
 
-  test('"Open Team Chat" button navigates to team chat', async ({ page }) => {
-    await page.getByText('Open Team Chat').click();
+  test('family chat button navigates to team chat', async ({ page }) => {
+    await page.getByRole('button', { name: 'Open family chat', exact: true }).click();
     await page.waitForURL('**/sports/chat');
     expect(page.url()).toContain('/sports/chat');
   });

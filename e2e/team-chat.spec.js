@@ -7,8 +7,8 @@ test.describe('TeamChatPage', () => {
     await page.goto('/sports/chat');
   });
 
-  test('page renders Team Chat heading', async ({ page }) => {
-    await expect(page.getByText('Team Chat')).toBeVisible();
+  test('page renders Family Chat heading', async ({ page }) => {
+    await expect(page.getByRole('heading', { name: 'Family Chat' })).toBeVisible();
   });
 
   test('shows empty messages state', async ({ page }) => {
