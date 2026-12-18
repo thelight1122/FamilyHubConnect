@@ -7,8 +7,8 @@ test.describe('HealthPage', () => {
     await page.goto('/more/health');
   });
 
-  test('page renders Health Logs heading', async ({ page }) => {
-    await expect(page.getByRole('heading', { name: 'Health Logs' })).toBeVisible();
+  test('page renders Health HQ heading', async ({ page }) => {
+    await expect(page.getByRole('heading', { name: 'Health HQ' })).toBeVisible();
   });
 
   test('"Add Log" button opens modal', async ({ page }) => {
