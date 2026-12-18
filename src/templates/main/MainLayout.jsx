@@ -23,6 +23,10 @@ export default function MainLayout() {
   // A child's location is shared by the app itself when an adult has turned it on.
   const { membership } = useFamilyCore();
   useAutoLocationShare(role === 'child' && Boolean(membership?.location_sharing));
+  // Consumption-only: no in-app purchase flow, so the Play Billing lifecycle
+  // listener is not mounted. Subscriptions are sold on the web (Stripe); the app
+  // only reflects server-verified entitlement. The Play code remains in the repo
+  // (dormant) should a native-billing path ever be re-enabled regionally.
   // A child stays on Home until every announcement is confirmed.
   const mustConfirm = role === 'child' && announcements.unconfirmed.length > 0;
   const reloadAnnouncements = announcements.reload;

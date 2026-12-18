@@ -12,6 +12,7 @@ export default function MorePage() {
   const { logout, role, childMode } = useAuth();
   // Adult-only tools stay off a child's grid instead of bouncing them home.
   const features = moreFeatures.filter((f) => !f.adultOnly || role === 'adult');
+  const visibleAccountItems = accountItems.filter((item) => !item.adultOnly || role === 'adult');
   const { family, members } = useFamilyCore();
   const [toast, showToast] = useToast();
 
@@ -73,14 +74,33 @@ export default function MorePage() {
         </div>
       </div>
 
+      {role === 'adult' && (
+        <div>
+          <h2 className="text-xs font-extrabold text-slate-400 uppercase tracking-widest mb-3 px-1">Help shape Family Hub</h2>
+          <a
+            href="mailto:Features@familyhub-connect.online?subject=Family%20Hub%20feature%20idea&body=Here%27s%20a%20feature%20I%27d%20love%20to%20see%20in%20Family%20Hub%3A%0A%0A"
+            className="playful-card p-5 bg-gradient-to-r from-violet-50 to-sky-50 border-violet-100 flex items-center gap-4 hover:shadow-md transition-all"
+          >
+            <span className="material-symbols-outlined text-3xl text-violet-500">lightbulb</span>
+            <div className="flex-1 min-w-0">
+              <p className="font-black text-slate-900 text-base">Have a feature idea?</p>
+              <p className="text-xs font-bold text-slate-500 mt-0.5">
+                Tell us what you&apos;d love to see in Family Hub — tap to email us.
+              </p>
+            </div>
+            <span className="material-symbols-outlined text-slate-300">chevron_right</span>
+          </a>
+        </div>
+      )}
+
       <div>
         <h2 className="text-xs font-extrabold text-slate-400 uppercase tracking-widest mb-3 px-1">Account</h2>
         <div className="playful-card overflow-hidden">
-            {accountItems.map((item, idx) => (
+            {visibleAccountItems.map((item, idx) => (
               <button
                 key={item.label}
                 onClick={() => handleAccountAction(item)}
-                className={`w-full flex items-center gap-3 px-4 py-3.5 text-left hover:bg-[#f6f7f8] transition-all ${idx < accountItems.length - 1 ? 'border-b border-slate-100' : ''}`}
+                className={`w-full flex items-center gap-3 px-4 py-3.5 text-left hover:bg-[#f6f7f8] transition-all ${idx < visibleAccountItems.length - 1 ? 'border-b border-slate-100' : ''}`}
               >
                 <span className="material-symbols-outlined text-slate-400 text-xl">{item.icon}</span>
                 <span className="flex-1 text-sm font-medium text-slate-700">{item.label}</span>
