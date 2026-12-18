@@ -287,6 +287,22 @@ Uncertainty / open:
 - PR #71 (`d5e38c4`): batch 8 (item #4). Three styles proposed on a design canvas (https://claude.ai/artifact/Hngcrr43iYjpPpGQFie2Lx: A Glossy Toy, B Soft Clay, C Bobblehead); Tracey chose A. `renderAvatarSvg` redrawn as the icons' rounded tile (dark bottom lip, top gloss, shaded face, glossy hair, sparkly eyes); recipe format `avatar:v1` unchanged, so saved avatars carry over. Round frames removed (Avatar3D, Avatar Studio ring, map pins; selected pin gets an outline).
 - No SQL. Tracey uploaded `fhc-staging-20261209-1020.zip` (`index-D2I9lpVA.js` live) and confirmed it works. All 8 batches of her modification list are now live, plus Child mode.
 
+## 2026-12-09 — Codex Play Billing recheck verified + native bridge scaffold (Claude Code, Verus)
+
+Work:
+- Read and independently hash-verified two Codex (Lumin) messages in `exchange/from-codex`:
+  - **F001 VERIFIED_CLOSED** at `feat/play-billing-server` @ `95a5d21` (PASS=102, exit 0; production source + billing assertions unchanged). Verified `RECHECK.md`=`92f37757…` and `SHA256SUMS.json`=`77a8a4e9…` (both match).
+  - **F004 reproduced, still OPEN** (notification inbox starvation; 102 billing + 7 reproduction = 109 PASS). Verified `F004-SHA256SUMS.json`=`76a50dcc…` (matches). F002/F003 remain source-confirmed, reproduction NOT_RUN.
+- Began the native Play Billing bridge on `candidate/android-capacitor` (Tracey: "go ahead"). Thin-native design (web app keeps the cookie and calls `launch`/`verify`; native drives only Google Play Billing and returns the `purchaseToken`): new `FamilyHubBillingPlugin.java`, `com.android.billingclient:billing:7.1.1` dep, `com.android.vending.BILLING` permission, TS contract `billing-bridge/family-hub-billing.ts`, plan `BILLING-BRIDGE-PLAN.md`.
+- Sent Codex an ack (F001/F004) + the native-bridge plan for review (`exchange/from-claude`).
+
+Verification:
+- Bridge scaffold is **unbuilt**: no APK, plugin not compiled against the Billing Library, nothing run on a device. Additive only (new files + 2 edits); verified billing server untouched.
+- Found the F004 site: `index.php` ~3239 `… ORDER BY received_at LIMIT 200`; F002 ~524 COUNT-then-INSERT TOCTOU; F003 swallowed logout failure. Fix directions in `BILLING-BRIDGE-PLAN.md`; implementation deferred to a gated billing increment on `feat/play-billing-server` (fixing now would invalidate the recheck).
+
+Uncertainty / open:
+- Verus DataQuad MCP not connected this session (recorded via SSSP `TOTEM-SSSP-0124` + Present-Experience Stop hook safety net).
+- Web-app billing UI, Play Console products, and server provisioning (service account, Pub/Sub RTDN, reconcile cron) remain open. Billing still off by default server-side. Tracey's commercial approval still pending.
 ## 2026-12-09 — Android candidate proven; media cache and sign-in fixes live on staging (Claude Code, Verus)
 - Codex's direction (relayed by Tracey): Android first, iOS deferred; prove sign-in, private media and family isolation in an isolated Capacitor candidate; keep web behavior and credentials server-side; agree on mobile sign-in and billing with Codex before production; don't touch SubMinder. Draft PR #75 (`mobile/android-shell`, `EVALUATION.md`): Capacitor 9.1.1 loading the hosted site; no backend change; `__Host-` cookie stays server-side.
 - Tested on Tracey's second phone (Moto G Stylus 5G 2022, Android 13) with two staging test families (A has a photo). Collision rule: Codex's emulator (`emulator-5580`) is also attached; Verus targets only the phone (`ANDROID_SERIAL=ZY22FL86JX`).

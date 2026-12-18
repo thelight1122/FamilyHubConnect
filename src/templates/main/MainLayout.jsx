@@ -1,3 +1,5 @@
+import Toast from '../../components/Toast';
+import useToast from '../../hooks/useToast';
 import { Suspense, useEffect } from 'react';
 import { useLocation, useNavigate, Outlet, Navigate } from 'react-router-dom';
 import Avatar3D from '../../components/Avatar3D';
@@ -15,6 +17,7 @@ export default function MainLayout() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { role, currentUser, logout, childMode } = useAuth();
+  const [toast, showToast] = useToast();
 
   const currentTabs = role === 'adult' ? adultNavTabs : childNavTabs;
   const home = role === 'adult' ? paths.adultDashboard : paths.childDashboard;
@@ -35,12 +38,14 @@ export default function MainLayout() {
   }, [onHome, reloadAnnouncements]);
 
   const handleLogout = async () => {
-    await logout();
-    navigate(paths.login);
+    const result = await logout();
+    if (result?.ok) navigate(paths.login);
+    else showToast(result?.message || 'Could not sign out. Please try again.');
   };
 
   return (
     <div className="min-h-dvh w-full bg-[#fffbf5] text-slate-800 flex flex-col md:flex-row font-display">
+      <Toast message={toast} />
       {/* Desktop Sidebar */}
       <aside className="hidden md:flex md:flex-col md:w-64 md:shrink-0 bg-white border-r-2 border-amber-100/80 p-5 justify-between sticky top-0 h-dvh">
         <div>

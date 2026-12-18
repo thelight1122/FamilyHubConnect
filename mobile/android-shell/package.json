@@ -1,0 +1,17 @@
+{
+  "name": "family-hub-android-shell",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Android candidate: a Capacitor shell that loads the live Family Hub site. Isolated from the web app's package.json and build.",
+  "scripts": {
+    "sync": "cap sync android",
+    "open": "cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.1.1",
+    "@capacitor/core": "9.1.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.1.1"
+  }
+}
