@@ -1,23 +1,14 @@
 /*
- * FamilyHubBilling — TypeScript interface for the native Play Billing bridge.
+ * FamilyHubBilling — web-app copy of the native Play Billing plugin contract.
  *
- * This is the CONTRACT between the hosted web app and the native plugin
- * (FamilyHubBillingPlugin.java in the Android shell). The shell loads the live
- * site, and Capacitor exposes registered native plugins on
- * window.Capacitor.Plugins, so the web app can obtain the plugin with
- * registerPlugin('FamilyHubBilling') and call it only when running natively.
+ * The authoritative reference is mobile/android-shell/billing-bridge/
+ * family-hub-billing.ts in the Android shell. This copy is what the web app
+ * compiles against. Keep the two in sync.
  *
- * This file lives in the shell repo as the reference definition. The consuming
- * copy belongs in the web app (src/), where the billing UI calls the server
- * contract v0.1 endpoints and delegates ONLY the Play purchase UI to native.
- *
- * Flow (thin-native; the plugin never sees the session cookie or account token):
- *   1. web: GET  /api/family/billing                 -> current entitlement
- *   2. web: POST /api/family/billing/play/launch      -> { ref, productId, basePlanId, offerId? }
- *   3. native: getSubscriptions({ productIds:[productId] }) -> offerToken for basePlanId/offerId
- *   4. native: purchase({ productId, offerToken, obfuscatedAccountId: ref })
- *   5. web: POST /api/family/billing/play/verify      with { purchaseToken }
- *   6. restore: native queryPurchases() -> re-POST each purchaseToken to /verify
+ * The native plugin does ONLY the Google Play Billing dance and returns the
+ * purchaseToken. It never sees the session cookie and stores no account token.
+ * The web app makes every authenticated server call; entitlement is decided only
+ * by the server after it verifies the token.
  */
 
 /** One ordered pricing phase of an offer (free trial, intro, then recurring). */
@@ -63,7 +54,6 @@ export interface FamilyHubBillingPlugin {
   /**
    * available means ONLY that a Billing connection was established on this
    * device — it is not a statement about eligibility or entitlement.
-   * subscriptionsSupported reports whether the SUBSCRIPTIONS feature is usable.
    */
   isAvailable(): Promise<{ available: boolean; subscriptionsSupported?: boolean; reason?: string }>;
 
@@ -72,11 +62,9 @@ export interface FamilyHubBillingPlugin {
   }): Promise<{ products: FamilyHubSubscriptionProduct[] }>;
 
   /**
-   * obfuscatedAccountId MUST be the server launch `ref` so the server and
-   * Google RTDN can correlate the purchase to the family. Resolves with the
-   * IMMEDIATE outcome only; later updates (e.g. PENDING -> PURCHASED) and
-   * background completions arrive via the 'purchaseUpdated' event.
-   * Purchase state: 1 = PURCHASED, 2 = PENDING.
+   * obfuscatedAccountId MUST be the server launch ref so the server and Google
+   * RTDN can correlate the purchase to the family. Resolves with the IMMEDIATE
+   * outcome only; later updates arrive via the 'purchaseUpdated' event.
    */
   purchase(options: {
     productId: string;
@@ -99,25 +87,8 @@ export interface FamilyHubBillingPlugin {
     }>;
   }>;
 
-  /**
-   * Fires for every purchase update the plugin sees — the second half of a
-   * PENDING purchase, and purchases found on connection/resume (including ones
-   * completed while the app was backgrounded or killed). The web app must POST
-   * each purchaseToken to .../verify; entitlement is decided only by the server.
-   */
   addListener(
     eventName: 'purchaseUpdated',
     listener: (update: FamilyHubPurchaseUpdate) => void,
   ): Promise<{ remove: () => Promise<void> }>;
 }
-
-/*
- * In the web app:
- *
- *   import { registerPlugin, Capacitor } from '@capacitor/core';
- *   const Billing = registerPlugin<FamilyHubBillingPlugin>('FamilyHubBilling');
- *   const isNative = Capacitor.isNativePlatform?.() === true;
- *
- * Guard every native call behind isNative; on the web keep today's behaviour
- * (no in-app billing).
- */

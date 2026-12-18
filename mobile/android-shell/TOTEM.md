@@ -117,3 +117,6 @@ settle (or change the state of) a newer attempt's waiters.
 - Verified: ./gradlew :app:testDebugUnitTest --rerun-tasks -> BUILD SUCCESSFUL,
   FamilyHubBillingLogicTest tests=15 skipped=0 failures=0 errors=0; :app:assembleDebug
   BUILD SUCCESSFUL, APK sha a96a3ef0fcd4eadda387b9f29c9746ed164d67b4a8883eb418803ab049918ac4.
+
+## 2026-12-18 — Consumption-only reconciliation
+- Owner authorized retaining shell and removing Play purchases. Removed Java purchase plugin/logic/tests, bridge TS, BillingClient dependency and BILLING permission; cookie persistence/TLS/resources retained. Merged current main; preserved both lane histories. Retained PR77 confirmed-logout correction separately from superseded purchase server. See CONSUMPTION-ONLY.md.

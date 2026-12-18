@@ -86,6 +86,25 @@ function ParentBankView({ navigate, finance, members, showToast }) {
 
   return (
     <main className="flex-1 overflow-y-auto">
+      {/* Roadmap teaser - reloadable cards & wallet ship on a separate (Stripe)
+          rail; purely informational, collects nothing. */}
+      <section className="px-4 pt-4">
+        <div className="rounded-2xl border border-violet-200 bg-gradient-to-r from-violet-50 to-sky-50 p-4 dark:border-violet-900/50 dark:from-violet-950/40 dark:to-sky-950/40">
+          <div className="flex items-start gap-3">
+            <span className="material-symbols-outlined text-violet-500">credit_card</span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <p className="text-sm font-extrabold text-slate-800 dark:text-slate-100">Reloadable cards &amp; family wallet</p>
+                <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-widest text-violet-700 dark:bg-violet-900/60 dark:text-violet-200">Coming soon</span>
+              </div>
+              <p className="mt-1 text-xs font-medium text-slate-500 dark:text-slate-400">
+                Load allowances onto a card you control and manage spending for the whole family. We&apos;ll let you know when it&apos;s ready.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section className="flex flex-wrap gap-4 p-4">
         <div className="flex min-w-[158px] flex-1 flex-col gap-2 rounded-2xl p-5 bg-[#ec5b13] text-white shadow-lg shadow-[#ec5b13]/20">
           <div className="flex items-center gap-2">

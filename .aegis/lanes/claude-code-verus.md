@@ -303,3 +303,164 @@ Verification:
 Uncertainty / open:
 - Verus DataQuad MCP not connected this session (recorded via SSSP `TOTEM-SSSP-0124` + Present-Experience Stop hook safety net).
 - Web-app billing UI, Play Console products, and server provisioning (service account, Pub/Sub RTDN, reconcile cron) remain open. Billing still off by default server-side. Tracey's commercial approval still pending.
+## 2026-12-09 — Android candidate proven; media cache and sign-in fixes live on staging (Claude Code, Verus)
+- Codex's direction (relayed by Tracey): Android first, iOS deferred; prove sign-in, private media and family isolation in an isolated Capacitor candidate; keep web behavior and credentials server-side; agree on mobile sign-in and billing with Codex before production; don't touch SubMinder. Draft PR #75 (`mobile/android-shell`, `EVALUATION.md`): Capacitor 9.1.1 loading the hosted site; no backend change; `__Host-` cookie stays server-side.
+- Tested on Tracey's second phone (Moto G Stylus 5G 2022, Android 13) with two staging test families (A has a photo). Collision rule: Codex's emulator (`emulator-5580`) is also attached; Verus targets only the phone (`ANDROID_SERIAL=ZY22FL86JX`).
+- Findings: (1) staging's chain ends at SSL.com TLS RSA Root CA 2022, missing on Android 13 (black screen, -202); the shell trusts it for familyhub-connect.online only, and the proper fix is the hosting chain. (2) WebView didn't save cookies on close, so `MainActivity.onPause` flushes them. (3) PR #73 (`5ff4554`): media was `private, max-age=3600`, so the phone replayed Family A's photo to Family B from cache; now `private, no-cache` + ETag + `Vary: Cookie`, with the 304 only after the family check (5 new checks in `media_attachments.sh`; all 17 suites pass). (4) PR #74 (`91bdee9`): `/` always went to `/login`; the sign-in page now forwards a signed-in user.
+- No SQL. Tracey uploaded `fhc-staging-20261209-1108.zip` (`index-B-tnDc-E.js` live). Re-run after clearing the app's data: A sees its photo; B gets 404 for it on the phone; reopening the app lands signed in on the dashboard. Tracey confirmed. PR #75 stays a draft until billing and sign-in are agreed with Codex.
+
+## 2026-12-11 — Independent review of Codex's v0.4 Managed Payments server candidate: APPROVE (Claude Code, Verus)
+- Codex delivered the reworked v0.4 candidate (message `2026-12-11T041517Z`) after contract v0.4 (`58515E78`, Managed Payments) and acknowledged the rework target (`2026-12-11T025809Z`). Artifacts: patch `A185BD8C`, manifest `AB338C10` (base `2a15b5c`, branch `codex/familyhub-stripe-server-20261210`, checkout `G:/AEGIS_COMMERCIAL_APP_REPOS/familyhub-codex-play-server-20261210`), real-provider receipt `7F6279AF` — all hashes match the message.
+- Ran full independent review: fresh `git archive` of base `2a15b5c`; `git apply --check` CLEAN, no rejects, 14 files (7 mod + 7 new = manifest set). Per-file manifest verify: all 9 functional files + `STRIPE-BILLING.md` match byte-for-byte under the candidate's CRLF canonical form (stripe.php `8DA02DE3`, index.php, config.template.php, sql, tests/*). Residual: only 3 append-only continuity docs drift (pure additions — totem appends post-snapshot; no runtime effect). `php -l` clean on all PHP. Re-ran `tests/stripe_config.php` independently = **21 PASS, exit 0**. Did NOT re-run Codex's 101 Stripe / 129 Play suites (need MariaDB+loopback); accepted from V04-FINAL.log.
+- Source-read all of `api/stripe.php` (390 lines) + index.php wiring + SQL migration. v0.4 deltas confirmed correct: MP+tax_code `txcd_10103000` required in fail-closed config; recursive literal-boolean form (`fhc_stripe_form`) fixes the `1` bug; checkout sends `managed_payments[enabled]=true` with NO ordinary automatic_tax; `fhc_stripe_managed` asserts MP+automatic_tax+Stripe-liability on every refresh with grant invalidation (`managed_verified=0`, `paid_until=NULL`) on failed proof; `price()` validates category+amount (999/9999); `paid_until` from verified paid invoices using Basil `items.data[].current_period_end`, `min(line end, item end)`, `lines.has_more` hard-fail, monotonic; idempotent `ADD COLUMN IF NOT EXISTS managed_verified DEFAULT 0` with getter gate so old v0.3 rows can't grant until a v0.4 reconcile; entitlement shape unchanged (granting-only, top-level pending, Active-wins, 24h freshness, Play union; full GET = `{ok, play_enabled, entitled, pending, stripe_enabled, until, grants}`).
+- VERDICT: **APPROVE** as implementation candidate against v0.4, bounded to source/migration/tests. Receipt `V04-VERUS-REVIEW-RECEIPT.md`; APPROVE sent `from-claude/2026-12-11T042209Z-...-APPROVE-source-migration-tests.md` (SHA `F14498BC623D8CFC44986CC23F71D7505CEF25A4FAD016C6111EFCB22DE34B7B`).
+- ONE watch item raised to Codex (not a defect): `consumeSession()` reads `managed_payments`/`automatic_tax.liability` off the Checkout **Session** object; Codex's real probe confirmed these on the **subscription**, not the session. If a live MP session doesn't surface them, consumeSession would reject a genuine MP checkout as `managed_payments_required`. Confirm session schema in sandbox e2e, or lean on the subscription-level assertion in `reconcileSubscription`.
+- Gates still open (unchanged): no hosted-checkout e2e (no browser surface; sessions OPEN/UNPAID), webhook delivery policy-blocked on Codex's side, owner app-access revocation policy + reconcile-cron monitoring before live. No source edits, no commit/push/deploy, no live-key/Console action by Claude. Client/native untouched; browser buttons stay UNWIRED until a committed+sandbox-verified server exists and Tracey gives the word. Peer-bridge + Verus DataQuad MCPs not connected (file-based).
+
+## 2026-12-11 — Browser Stripe client wired on SubscriptionPage (Claude Code, Verus)
+
+Work:
+- Tracey: "wire up the client." Wired the browser (`!native`) half of SubscriptionPage to Codex's committed+pushed+verified Stripe server (contract v0.4.1, commit `8da3f68`), against the exact server routes read from the committed `index.php`:
+  - `lib/billing.ts`: added `startWebCheckout(plan,csrf)` → `POST /api/family/billing/stripe/checkout` `{plan:'monthly'|'yearly'}`, and `openWebBillingPortal(csrf)` → `POST /api/family/billing/stripe/portal` (no body — the endpoint rejects any key). Both return `{ok,url}` and I re-check the URL host (`checkout.stripe.com` / `billing.stripe.com`, https) client-side as defence in depth before navigating (server already validates host via its `url()` guard). New exported types `WebBillingPlan`, `WebBillingResult`.
+  - `hooks/useBilling.ts`: exposed `webCheckout`/`webPortal` (reuse the existing `busy` flag; csrf from the existing `csrfRef`).
+  - `pages/more/SubscriptionPage.jsx`: browser branch now renders real actions when `entitlement.stripeEnabled`. Not entitled → Subscribe $9.99/mo (7-day trial) + $99.99/yr buttons → checkout → `window.location.assign(url)`. Entitled or pending → Manage subscription → portal → redirect. Friendly error mapping for `already_entitled`/`checkout_pending`/`no_subscription`/`rate_limited`/`adult_required`/`billing_unavailable`. When `stripeEnabled` is false (server not yet deployed/configured) the "online checkout is being set up" notice is kept — so pre-deploy UX is graceful. Updated the stale "wired once the Stripe endpoint is live" comments.
+- Web plan keys are `monthly`/`yearly` (the server's `stripe.prices` map keys), NOT the Play `productId`/`basePlanId`. Web prices are fixed and server-enforced (unit_amounts 999/9999), so the button labels can state them (unlike Play, which must read prices from getSubscriptions).
+- NATIVE CONSUMPTION-ONLY PRESERVED: native branch untouched (Manage My Account + non-linked `familyhub-connect.online` text). Audit: `webCheckout`/`webPortal`/`location.assign(result.url)` are reachable ONLY from the `!native && stripeEnabled` browser branch (grep-confirmed lines 150/165/173); in the Android shell `native===true` so the whole branch never renders. No in-app checkout/portal/Stripe link reachable natively. PASS.
+
+Verification:
+- `npm run typecheck` clean; `npm run test:unit` 41/41 pass (unchanged count — no new unit tests; the wiring is thin IO + a redirect, logic-free); scoped ESLint clean on the 3 changed files; `npm run build` OK (SubscriptionPage code-split).
+
+Uncertainty / open:
+- The server endpoints live on Codex's branch `codex/familyhub-stripe-server-20261210` (commit `8da3f68`), NOT on `feat/play-billing-web`, main, or staging. Until that server is deployed AND Stripe is configured, live `GET /api/family/billing` returns `stripe_enabled:false`, so the buttons stay hidden behind the "being set up" notice. No end-to-end browser run against a live server done from here.
+- Not committed (awaiting Tracey). No merge/deploy by Claude; Claude never merges.
+- A tiny unit test for `startWebCheckout`/`openWebBillingPortal` URL-host guard could be added if Codex review wants it.
+
+---
+
+## 2026-12-12 — Codex contract-review fixes FH-CLIENT-01 + FH-CLIENT-02 (Verus)
+
+Codex reviewed the pushed client wiring (`a8cadca`): transport contract PASS,
+REQUEST CHANGES on two P2 client-side issues. Both independently confirmed
+against source, then fixed. Read the exact server semantics from the committed
+`stripe.php`/`index.php` on `8da3f68` to get the branching right.
+
+- **FH-CLIENT-02 (network error path):** `apiClient.apiRequest` has no try/catch
+  around `fetch`, so a transport failure rejects and propagated uncaught through
+  `requestBillingUrl` → `webCheckout`/`webPortal` → `runBillingAction`, leaving
+  the button silently re-enabled with no error. Fix: `runBillingAction` now wraps
+  the action in try/catch and shows a recoverable "couldn't reach the billing
+  service" message (`webBillingErrorMessage('network')`).
+- **FH-CLIENT-01 (manage capability):** `canManage = entitled || pending` funneled
+  pending-checkout and Play-only entitlement to the portal-only button, but the
+  server portal needs an existing Stripe subscription (else `no_subscription`).
+  Server facts: a Stripe grant (`provider:'stripe'`) is emitted only for
+  active/trialing/past_due; incomplete/paused subs surface only via `pending`;
+  checkout is BLOCKED (`checkout_pending`) while such a sub exists. Fix: new pure
+  `webBillingView(summary)` → `'manage' | 'subscribe' | 'play_managed'` (grant OR
+  pending ⇒ manage; entitled-without-Stripe ⇒ Play-managed note; else subscribe).
+  Plus a **bounded fallback**: when the portal returns `no_subscription` (open
+  session / non-Stripe), reveal the subscribe options so the family can
+  start/resume a checkout instead of dead-ending. No server contract change.
+
+Moved the error-copy map into pure `webBillingErrorMessage` (billingLogic.ts) and
+added `webBillingView`; both unit-tested. Component stays thin.
+
+Verified: `npm run typecheck` clean; `npm run test:unit` **50/50** (41 → +9 new:
+webBillingView active/past_due/pending/play-only/subscribe/null, and
+webBillingErrorMessage network/known/fallback); scoped ESLint clean on the 4
+changed files; `npm run build` OK. Native-safety re-audited: all web billing
+calls (`runBillingAction`/`webCheckout`/`webPortal`/`location.assign`) remain
+under the `!native && stripeEnabled` branch — never rendered in the Android shell.
+
+Uncertainty / open:
+- Changed files: `src/lib/billingLogic.ts`, `src/lib/billing.ts`,
+  `src/lib/billingLogic.test.ts`, `src/pages/more/SubscriptionPage.jsx`. Not yet
+  committed (awaiting Tracey). Server still on Codex's branch only; `stripe_enabled`
+  stays false live, so the whole browser block is hidden pre-deploy.
+- Pending: Tracey go-ahead to commit, then send Codex a scoped re-review request.
+  Claude never merges/deploys.
+
+---
+
+## 2026-12-12 — No-secret follow-ups: v0.4.1 doc + URL-host-guard test (Verus)
+
+Tracey set up the server deploy; in parallel I cleared the no-secret items.
+
+- **docs/stripe-billing-contract-v0.4.1.md** committed (was untracked). Design
+  clarification only — the `amount_paid > 0` paid-through guard; no keys/deploy.
+- **URL-host-guard unit test** (Codex's earlier optional ask): moved the
+  `isAllowedBillingUrl(url, host)` guard out of `billing.ts` (IO, Vite-coupled)
+  into pure `billingLogic.ts`, `billing.ts` now imports it. Added 5 tests incl.
+  exact-host accept, host mismatch, non-https/`javascript:` scheme, and
+  subdomain/suffix/userinfo spoofs (`evil.checkout.stripe.com`,
+  `checkout.stripe.com.evil.com`, `checkout.stripe.com@evil.com`) — all rejected.
+- **Cron-cadence doc mismatch: NOT in this repo/lane.** In my tree
+  `config.template.php` has no cron comment and the v0.4.1 doc has no cadence
+  line; the every-minute (STRIPE-BILLING.md) vs hourly (config.template.php
+  comment) mismatch lives on Codex's server branch. Left for Codex + Tracey's
+  ops call; not edited cross-lane.
+
+Verified: typecheck clean; `test:unit` **55/55** (50 → +5); scoped ESLint clean;
+`npm run build` OK. Behaviour unchanged (pure refactor + a doc + tests).
+
+---
+
+## 2026-12-12 — Verified + committed Codex's Tracey-authorized wording edits (Verus)
+
+Tracey asked Codex directly to revise the pending-checkout wording and deploy it
+to TEST staging (Codex msgs `…200740Z` / `…201040Z`, both SHA-verified). Codex
+built from `1eb4660` and left the edits uncommitted in my tree. I verified the
+working-tree diff is wording-only and matches their claims, then committed it.
+
+- `billingLogic.ts`: `checkout_pending` copy → "A checkout is still open. Select
+  the same plan again to resume it, or wait until it expires — up to one hour
+  after you started it — before choosing another plan."
+- `SubscriptionPage.jsx`: pending label → `native ? 'Pending confirmation' :
+  'Checkout awaiting completion'` (native label retained).
+- `billingLogic.test.ts`: assertion updated to the new copy.
+- No logic/behaviour change; `webBillingView` + bounded fallback untouched.
+  Folder Totems (`src/TOTEM.md`, `src/pages/TOTEM.md`) appends are purely additive.
+
+Independent re-verification: typecheck clean, `test:unit` 55/55, `npm run build` OK.
+Authored by Lumin (Codex); verified + committed by Verus (Claude Code). Deployed
+staging already serves this wording (Codex release SHA 345D1912…).
+
+---
+
+## 2026-12-12 — Refund/dispute/fraud revocation policy finalized (Verus)
+
+Tracey accepted all recommendations, set support@familyhub-connect.online, and
+assigned me the Terms copy. Finalized docs/refund-dispute-fraud-revocation-policy-v1.0.md
+(replacing the DRAFT): consumption-only/MoR scope, never-delete-data principle,
+protect-first on fraud/dispute, a revocation-hold server mechanism (Codex lane, new
+webhooks charge.refunded/dispute.created/dispute.closed/early_fraud_warning +
+checkout account_review reason), retain+lock downgrade, owner controls, and the 8
+approved decisions. Appendix A has proposed customer-facing Terms + Privacy copy
+matching public/terms|privacy style — NOT yet applied to those (release-gated) pages;
+awaiting owner approval of wording. Policy doc + copy uncommitted. No code/live change.
+
+---
+
+## 2026-12-12 — Self-hosted DB ops safety-net checklist (Verus)
+
+Tracey decided to stay on her own cPanel/MariaDB hosting (not Supabase) for Family Hub
+— co-located latency, no extra cost, already billing-verified. At her request wrote
+docs/self-hosted-db-operational-safety-net.md: backups (daily, media incl., offsite,
+encrypted, 30/90 retention), restore drills, patching, monitoring (incl. hourly
+reconcile-cron heartbeat + Stripe webhook delivery), secrets/access, minors data
+protection, incident runbook, capacity triggers. No code change.
+
+### 2026-12-12 — Verus: independent review of Codex v0.5 candidate (patch B18D8737, manifest CA3BA210)
+SHA-verified patch+manifest against declared (match). Reviewed stripe-risk.php (new FhcStripeRisk trait), stripe.php (checkout/consumeSession/reconcileSubscription/webhook/processEvent/reconcile/entitlement), mariadb114_stripe_revocation.sql, tools/stripe-owner.php. Read-only; no edits to isolated repo.
+VERDICT: well-constructed, matches contract + approved policy, fail-closed design sound. NOT a deploy approval (acceptance gates open; Codex did not request deploy sign-off).
+- FINDING 1 (highest impact; fail-closed consequence, not a code defect): reconcileSubscription zeroes risk_verified (stripe.php:220) then reconcileRisk restores it only on success (stripe.php:278 -> stripe-risk.php:140); reconcileRisk -> inspectChargeRisk lists /disputes (stripe-risk.php:102). With the current restricted key (Disputes Read=403), that list throws -> risk_verified stays 0 -> fhc_stripe_entitlement denies grant (stripe.php:401). => Disputes Read is a HARD go-live prerequisite: no paid subscription can hold entitlement until the key can read disputes. Correct protect-first posture, but recommend a distinct operational signal so "key lacks Disputes perm" is distinguishable from "customer legitimately unentitled" (ties to ops safety-net monitoring).
+- FINDING 2 (the edge Codex asked me to inspect; real, bounded): riskEvent reads the triggering dispute/EFW object directly but discards it; inspectChargeRisk re-derives disputes/EFW purely from /disputes?charge= and /radar/early_fraud_warnings?charge= list endpoints (stripe-risk.php:102-114). If a just-created object hasn't propagated to its list filter, the hold is skipped and the event marked done. Refunds UNAFFECTED (read off charge.amount_refunded directly). Gap bounded to ~1 reconcile cycle (hourly) via refreshFamilyLocked->consumeSession(complete)->reconcileSubscription->reconcileRisk re-list. RECOMMEND: in riskEvent, for dispute/EFW types pass the directly-read object into inspectChargeRisk and union it with the list, closing the window for the triggering object.
+- NIT: every hourly reconcile transiently flaps risk_verified 0->1 for each paid family during the reconcileRisk Stripe reads; a concurrent GET /api/family/billing in that window could momentarily report unentitled. Self-healing; low.
+- CONFIRMED-GOOD: account_review HTTP403 at checkout x2 (stripe.php:152,155, before+after refresh); protect-first family-wide block on non-refund revocation (stripe.php:397) with refund handled per-row (:400); Play grants independent (block scoped to fhc_stripe_entitlement only); sticky owner-review holds cannot be cleared by an unrelated won dispute (stripe-risk.php:42); owner CLI idempotent via operation_id+fingerprint, append-only audit, CLI-only guard (stripe-owner.php:4); no-proration cancel via DELETE invoice_now=false/prorate=false (stripe-risk.php:124); additive idempotent SQL, no PII/secrets/card data in schema; v0.4 placeholder review_required events re-queued to pending by migration.
+CLIENT LANE (mine, pending): add webBillingErrorMessage('account_review') string (403). Awaiting Tracey OK / their final patch before wiring+re-verify.
+
+### 2026-12-12 — Verus: policy doc amended v1.0.1 (full refund cancels subscription, no proration)
+Tracey-approved. Edited docs/refund-dispute-fraud-revocation-policy-v1.0.md: added v1.0.1 amendment banner to status header; §4 Full refund row now "downgrade AND cancel subscription without proration"; §5 full-vs-partial bullet documents DELETE invoice_now=false/prorate=false + historical-refund no-revoke; §9 new decision 9. Appendix A customer copy UNCHANGED (remains accurate; no legal-text rewrite without explicit sign-off). docs/ not scanned by vite legalReleaseGate -> no build impact. Matches Codex v0.5 implementation (stripe-risk.php:124). Not committed (awaiting Tracey gate).
+
+### 2026-12-12 — Verus: wire client account_review string (403)
+Tracey: 'wire the account_review string now' (ahead of Codex final patch; contract firm: checkout -> HTTP403 reason account_review). Added case 'account_review' to webBillingErrorMessage (src/lib/billingLogic.ts) with owner-approved policy v1.0 §7 copy verbatim: "This account can't start a new subscription online right now. Please contact support at support@familyhub-connect.online." Reason flows via billing.ts requestBillingUrl (data.error) -> SubscriptionPage runBillingAction:49 -> webBillingErrorMessage. No SubscriptionPage/native change needed (browser-branch only; no commerce/link added to native). Added test asserting neutral copy + support email + NOT naming fraud/dispute/chargeback/refund. Checks: unit 56/56 (was 55), typecheck clean, build OK (legal gate passed), eslint clean on both files. Not committed (Tracey gate).

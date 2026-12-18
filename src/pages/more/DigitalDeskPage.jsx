@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import BackHeader from '../../components/BackHeader';
 import Toast from '../../components/Toast';
 import { paths } from '../../config/paths';
@@ -7,7 +7,8 @@ import useFamilyCore from '../../hooks/useFamilyCore';
 import useDesk, { DESK_SUBJECTS } from '../../hooks/useDesk';
 import useToast from '../../hooks/useToast';
 
-const TABS = [['tutor', 'AI Tutor'], ['work', 'Assignments'], ['progress', 'Progress']];
+// AI Tutor is deferred from this release; the desk keeps Assignments and Progress.
+const TABS = [['work', 'Assignments'], ['progress', 'Progress']];
 const pad = (n) => String(n).padStart(2, '0');
 const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
@@ -26,21 +27,14 @@ export default function DigitalDeskPage() {
   const isAdult = role === 'adult';
   const { family } = useFamilyCore();
   const [toast, showToast] = useToast();
-  const [tab, setTab] = useState('tutor');
+  const [tab, setTab] = useState('work');
   const [childId, setChildId] = useState(null);
   const desk = useDesk(childId, Boolean(family?.id));
   const today = ymd(new Date());
   const [busy, setBusy] = useState(false);
 
-  const [subject, setSubject] = useState('Math');
-  const [question, setQuestion] = useState('');
   const [work, setWork] = useState({ title: '', subject: 'Math', dueDate: '', notes: '' });
   const [profile, setProfile] = useState(null);
-  const chatEnd = useRef(null);
-
-  useEffect(() => {
-    chatEnd.current?.scrollIntoView({ block: 'end' });
-  }, [desk.messages.length, tab]);
 
   const run = async (fn, okMsg) => {
     setBusy(true);
@@ -49,13 +43,6 @@ export default function DigitalDeskPage() {
     if (!outcome.ok) showToast(outcome.message);
     else if (okMsg) showToast(okMsg);
     return outcome.ok;
-  };
-
-  const send = async (e) => {
-    e.preventDefault();
-    const text = question.trim();
-    if (!text) return;
-    if (await run(() => desk.ask(subject, text))) setQuestion('');
   };
 
   const addWork = async (e) => {
@@ -125,108 +112,6 @@ export default function DigitalDeskPage() {
               ))}
             </nav>
             {desk.error && <p className="text-sm font-semibold text-rose-600" role="alert">{desk.error}</p>}
-
-            {tab === 'tutor' && (
-              <section className="space-y-3">
-                {!desk.aiConnected ? (
-                  <div className="playful-card p-5 text-center">
-                    <span className="material-symbols-outlined text-3xl text-slate-300">school</span>
-                    <p className="mt-2 text-sm font-black text-slate-700">The AI Tutor isn't connected yet</p>
-                  </div>
-                ) : (
-                  <>
-                    <p className="rounded-xl bg-sky-50 p-3 text-xs font-semibold text-sky-800">
-                      {isAdult
-                        ? `${name}'s tutor gives hints and asks questions so they learn to solve it. You can read their conversations here.`
-                        : 'Your tutor helps you work it out with hints and questions. Your adults can see these chats.'}
-                    </p>
-                    <div className="playful-card max-h-[55vh] space-y-3 overflow-y-auto p-4">
-                      {desk.messages.length === 0 && (
-                        <p className="text-center text-sm font-semibold text-slate-400">
-                          Ask about homework, or something you want to understand.
-                        </p>
-                      )}
-                      {desk.messages.map((msg) => (
-                        <div key={msg.id} className={`flex ${msg.sender === 'child' ? 'justify-end' : 'justify-start'}`}>
-                          <div
-                            className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm ${
-                              msg.sender === 'child' ? 'bg-primary text-white' : 'bg-slate-100 text-slate-800'
-                            }`}
-                          >
-                            {msg.subject && msg.sender === 'child' && (
-                              <p className="text-[10px] font-black uppercase tracking-wider opacity-75">{msg.subject}</p>
-                            )}
-                            <p className="whitespace-pre-wrap">{msg.content}</p>
-                            {msg.sender === 'tutor' && (
-                              <div className="mt-2 flex gap-2">
-                                <button
-                                  type="button"
-                                  disabled={busy}
-                                  onClick={() => run(() => desk.rate(msg.id, true))}
-                                  className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                                    msg.helped === true ? 'bg-emerald-600 text-white' : 'bg-white text-emerald-700'
-                                  }`}
-                                >
-                                  That helped
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={busy}
-                                  onClick={() => run(() => desk.rate(msg.id, false))}
-                                  className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                                    msg.helped === false ? 'bg-amber-500 text-white' : 'bg-white text-amber-700'
-                                  }`}
-                                >
-                                  Still confused
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                      {busy && <p className="text-xs font-semibold text-slate-400">The tutor is thinking…</p>}
-                      <div ref={chatEnd} />
-                    </div>
-                    <form onSubmit={send} className="space-y-2">
-                      <select
-                        value={subject}
-                        onChange={(e) => setSubject(e.target.value)}
-                        aria-label="Subject"
-                        className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
-                      >
-                        {DESK_SUBJECTS.map((s) => (
-                          <option key={s} value={s}>
-                            {s}
-                          </option>
-                        ))}
-                      </select>
-                      <div className="flex gap-2">
-                        <textarea
-                          value={question}
-                          onChange={(e) => setQuestion(e.target.value)}
-                          rows={2}
-                          maxLength={1500}
-                          placeholder={isAdult ? `Ask alongside ${name}…` : 'Ask your tutor…'}
-                          className="min-w-0 flex-1 resize-none rounded-lg border border-slate-200 px-3 py-2 text-sm"
-                        />
-                        <button type="submit" disabled={busy || !question.trim()} className="rounded-lg bg-primary px-4 text-sm font-black text-white disabled:opacity-50">
-                          Ask
-                        </button>
-                      </div>
-                    </form>
-                    {isAdult && desk.messages.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => window.confirm(`Clear ${name}'s tutor history?`) && run(() => desk.clearHistory(), 'History cleared')}
-                        className="text-xs font-bold text-slate-400 underline"
-                      >
-                        Clear {name}'s tutor history
-                      </button>
-                    )}
-                  </>
-                )}
-              </section>
-            )}
 
             {tab === 'work' && (
               <section className="space-y-3">
@@ -378,32 +263,7 @@ export default function DigitalDeskPage() {
                       ))}
                     </dl>
                   )}
-                  <p className="mt-2 text-xs text-slate-400">The tutor uses this to pitch its help at the right level.</p>
-                </div>
-
-                <div className="playful-card p-4">
-                  <p className="text-sm font-black text-slate-800">Where {isAdult ? `${name} needs` : 'you need'} more help</p>
-                  <p className="text-xs text-slate-400">From the last 60 days of tutor questions and "Still confused" taps</p>
-                  {desk.help.length === 0 ? (
-                    <p className="mt-3 text-sm font-semibold text-slate-400">No tutor questions yet.</p>
-                  ) : (
-                    <ul className="mt-3 space-y-2">
-                      {desk.help.map((h) => (
-                        <li key={h.subject} className="flex items-center gap-3">
-                          <span className="w-28 shrink-0 text-sm font-bold text-slate-700">{h.subject}</span>
-                          <span className="flex-1 text-xs text-slate-500">
-                            {h.questions} {h.questions === 1 ? 'question' : 'questions'}
-                            {h.helped > 0 && ` · ${h.helped} helped`}
-                          </span>
-                          {h.confused > 0 && (
-                            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-black text-amber-800">
-                              {h.confused} still confused
-                            </span>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
+                  <p className="mt-2 text-xs text-slate-400">Kept with {isAdult ? `${name}'s` : 'your'} schoolwork for future learning tools.</p>
                 </div>
               </section>
             )}

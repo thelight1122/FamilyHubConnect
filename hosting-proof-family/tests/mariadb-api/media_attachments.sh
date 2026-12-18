@@ -40,6 +40,14 @@ PHOTO=$(php -r 'foreach(json_decode($argv[1],true)["entries"] as $e) if($e["titl
 check "memory has a family photo path" "$FAMILY_ID" "${PHOTO%%/*}"
 check "family opens the timeline photo" 200 "$(fetch parent "/api/family/media/${PHOTO#*/}")"
 check "another family cannot" 404 "$(fetch stranger "/api/family/media/${PHOTO#*/}")"
+M="/api/family/media/${PHOTO#*/}"
+HDR=$(curl -s -D - -o /dev/null "$BASE$M" -H "Cookie: fhc_test_session=${TOK[parent]}" | tr -d '\r')
+check "photos must be revalidated, never replayed from cache" 1 "$(grep -ci '^cache-control: private, no-cache$' <<<"$HDR")"
+check "photos carry an ETag" "\"${PHOTO#*/}\"" "$(sed -n 's/^[Ee][Tt]ag: //p' <<<"$HDR")"
+ifnm() { curl -s -o /dev/null -w '%{http_code}' "$BASE$M" -H "Cookie: fhc_test_session=${TOK[$1]:-none}" -H "If-None-Match: \"${PHOTO#*/}\""; }
+check "the family revalidates to 304" 304 "$(ifnm parent)"
+check "another family revalidating still gets 404" 404 "$(ifnm stranger)"
+check "signed out revalidating gets 401" 401 "$(ifnm nobody)"
 
 echo "Team Chat photos"
 form parent /api/family/sports/message "$FILES/pic.png" "teamId=$TEAM" body=

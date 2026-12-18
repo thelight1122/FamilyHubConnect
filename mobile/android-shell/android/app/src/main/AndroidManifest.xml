@@ -39,6 +39,4 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Google Play Billing (FamilyHubBillingPlugin / Play Billing bridge). -->
-    <uses-permission android:name="com.android.vending.BILLING" />
 </manifest>

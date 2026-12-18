@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import Icon3D from '../components/Icon3D';
 import SectionArtwork from '../components/SectionArtwork';
 import { paths } from '../config/paths';
@@ -12,12 +12,16 @@ export default function LoginPage() {
   const notice = useLocation().state?.notice ?? null;
   // Where to go after signing in, e.g. back to an invite link. Only same-site paths.
   const next = searchParams.get('next')?.startsWith('/') ? searchParams.get('next') : null;
-  const { login, authMode, mockAuthEnabled, apiAuthEnabled } = useAuth();
+  const { login, authMode, mockAuthEnabled, apiAuthEnabled, authReady, isLoggedIn } = useAuth();
   const liveAuthEnabled = apiAuthEnabled;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authMessage, setAuthMessage] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Already signed in (for example, reopening the app or a saved tab): go
+  // straight in instead of asking again.
+  if (authReady && isLoggedIn) return <Navigate to={next ?? paths.dashboard} replace />;
 
   const handleSubmit = async (e) => {
     e.preventDefault();

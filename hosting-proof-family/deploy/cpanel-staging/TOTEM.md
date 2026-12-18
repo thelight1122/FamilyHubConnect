@@ -125,3 +125,6 @@ Record conventions, ownership, risks, and useful reference information for this 
 
 ## 2026-12-09 — Icon fixes, Family Chat, Glossy Toy avatars live (Claude Code, Verus)
 - No SQL. Live: `fhc-staging-20261209-1020.zip` (main `d5e38c4`, PRs #70 and #71). Tracey confirmed it works.
+
+## 2026-12-09 — Media revalidation and signed-in skip live; Android candidate proven (Claude Code, Verus)
+- No SQL. Live: `fhc-staging-20261209-1108.zip` (main `91bdee9`, PRs #73 and #74). Private media now revalidates on every view (no cached replay on shared devices); opening the site signed in skips the sign-in page. Android candidate (draft PR #75) passed sign-in, private media and isolation on a real phone. Tracey confirmed it works.
