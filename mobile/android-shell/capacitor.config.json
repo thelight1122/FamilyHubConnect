@@ -3,13 +3,13 @@
   "appName": "Family Hub Connect",
   "webDir": "www",
   "server": {
-    "url": "https://staging.familyhub-connect.online",
+    "url": "https://familyhub-connect.online",
     "errorPath": "index.html",
-    "allowNavigation": ["staging.familyhub-connect.online", "familyhub-connect.online"],
+    "allowNavigation": ["familyhub-connect.online"],
     "cleartext": false
   },
   "android": {
     "allowMixedContent": false,
-    "webContentsDebuggingEnabled": true
+    "webContentsDebuggingEnabled": false
   }
 }

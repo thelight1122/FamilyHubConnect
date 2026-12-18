@@ -14,7 +14,7 @@ android {
         applicationId "online.familyhubconnect.app"
         minSdkVersion rootProject.ext.minSdkVersion
         versionCode 1
-        versionName "1.0"
+        versionName "1.0.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -30,6 +30,14 @@ android {
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
+    }
+    lint {
+        // Lint 9.4.1's SARIF renderer crashes in computeContext on this project.
+        // Keep analysis and human/machine-readable reports; no checks suppressed.
+        sarifReport false
+        textReport true
+        xmlReport true
+        htmlReport true
     }
 }
 
